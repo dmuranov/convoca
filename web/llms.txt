@@ -1,0 +1,43 @@
+# Plazo Abierto
+
+> Plazo Abierto vigila a diario la Base de Datos Nacional de Subvenciones (BDNS) y traduce las convocatorias públicas a tres líneas claras: qué paga, cuánto y hasta cuándo. Está pensado para pueblos, asociaciones, entidades locales, autónomos y negocios rurales de España. Confirma siempre cuantías, plazos y requisitos en la convocatoria oficial.
+
+## Páginas principales
+- [Inicio](https://plazoabierto.es/): convocatorias abiertas y asistente para preguntar con tus palabras
+- [Negocios](https://plazoabierto.es/negocios): ayudas para abrir o hacer crecer un negocio, también en un pueblo (LEADER)
+- [Licitaciones](https://plazoabierto.es/licitaciones): contratos públicos abiertos
+- [Por organismo](https://plazoabierto.es/organismos/): ayudas según quién las convoca
+
+## Subvenciones por comunidad
+- [Andalucía](https://plazoabierto.es/subvenciones/andalucia/)
+- [Aragón](https://plazoabierto.es/subvenciones/aragon/)
+- [Asturias](https://plazoabierto.es/subvenciones/asturias/)
+- [Canarias](https://plazoabierto.es/subvenciones/canarias/)
+- [Cantabria](https://plazoabierto.es/subvenciones/cantabria/)
+- [Castilla y León](https://plazoabierto.es/subvenciones/castilla-y-leon/)
+- [Castilla-La Mancha](https://plazoabierto.es/subvenciones/castilla-la-mancha/)
+- [Cataluña](https://plazoabierto.es/subvenciones/cataluna/)
+- [Comunidad de Madrid](https://plazoabierto.es/subvenciones/comunidad-de-madrid/)
+- [Comunitat Valenciana](https://plazoabierto.es/subvenciones/comunitat-valenciana/)
+- [Extremadura](https://plazoabierto.es/subvenciones/extremadura/)
+- [Galicia](https://plazoabierto.es/subvenciones/galicia/)
+- [Illes Balears](https://plazoabierto.es/subvenciones/illes-balears/)
+- [La Rioja](https://plazoabierto.es/subvenciones/la-rioja/)
+- [Navarra](https://plazoabierto.es/subvenciones/navarra/)
+- [País Vasco](https://plazoabierto.es/subvenciones/pais-vasco/)
+- [Región de Murcia](https://plazoabierto.es/subvenciones/region-de-murcia/)
+- [Ceuta](https://plazoabierto.es/subvenciones/ceuta/)
+- [Melilla](https://plazoabierto.es/subvenciones/melilla/)
+
+## Subvenciones por tema
+- [Estatales](https://plazoabierto.es/subvenciones/estatales/)
+- [Cultura](https://plazoabierto.es/subvenciones/cultura/)
+- [Deporte](https://plazoabierto.es/subvenciones/deporte/)
+- [Empleo](https://plazoabierto.es/subvenciones/empleo/)
+- [Infraestructura](https://plazoabierto.es/subvenciones/infraestructura/)
+- [Medio ambiente](https://plazoabierto.es/subvenciones/medio-ambiente/)
+- [Social](https://plazoabierto.es/subvenciones/social/)
+- [Otros](https://plazoabierto.es/subvenciones/otros/)
+
+## Contacto
+- hola@plazoabierto.es
