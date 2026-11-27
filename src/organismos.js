@@ -137,7 +137,8 @@ export function organismContent(o) {
   const ph = (xs) => xs.map(() => '?').join(',');
   const openGrants = grantsByBodies(o.bodies);
   const pastGrants = o.bodies.length ? dedupeGrants(db.prepare(`
-    SELECT bdns_ref, title, plain_title, granting_body, open_date, deadline_date, created_at, budget_total, amount_max, category, is_rolling
+    SELECT bdns_ref, title, plain_title, granting_body, open_date, deadline_date, created_at, budget_total, amount_max, category, is_rolling,
+           published, status, plain_explainer
     FROM grant_row g WHERE g.granting_body IN (${ph(o.bodies)}) AND g.plain_title IS NOT NULL
       AND NOT (g.published = 1 AND g.status = 'OPEN' AND ${grantStillOpenSql()})
     ORDER BY COALESCE(g.open_date, g.created_at) DESC LIMIT 60`).all(...o.bodies)) : [];

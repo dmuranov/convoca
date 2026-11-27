@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { grantGiver, grantSeoTitle, grantSeoDescription, isGrantIndexable, isGrantLive, amountLabel, cardHook, HOOK_MAX } from '../src/grantSeo.js';
+import { grantGiver, grantSeoTitle, grantSeoDescription, isGrantIndexable, isGrantLive, isGrantKept, amountLabel, cardHook, HOOK_MAX } from '../src/grantSeo.js';
 import { daysLabel, daysLeft } from '../src/seoUtils.js';
 import { grantListItem } from '../src/siteChrome.js';
 import { dedupeGrants } from '../src/seoQueries.js';
@@ -24,10 +24,17 @@ test('who gives the grant, in plain Spanish', () => {
 test('titles say it is a subsidy and who gives it, keeping the year', () => {
   const t = grantSeoTitle({ plain_title: 'Ayuda para la feria de la cebolla de Palenzuela 2026', granting_body: 'PALENZUELA — AYUNTAMIENTO DE PALENZUELA', amount_max: 60000 });
   assert.equal(t, 'Ayuda para la feria de la cebolla de Palenzuela 2026 — subvención del Ayuntamiento de Palenzuela, hasta 60.000 € | Plazo Abierto');
-  assert.match(grantSeoTitle({ plain_title: 'Premio de poesía', granting_body: 'MADRID — DISTRITO DE TETUÁN', deadline_date: '2026-10-20' }),
+  assert.match(grantSeoTitle({ plain_title: 'Premio de poesía', granting_body: 'MADRID — DISTRITO DE TETUÁN', deadline_date: '2026-10-20' }, '2026-10-01'),
     /^Premio de poesía 2026 — convocatoria del Distrito de Tetuán \| Plazo Abierto$/);
   assert.match(grantSeoDescription({ plain_title: 'Bono taxi', granting_body: 'BURGOS — AYUNTAMIENTO DE BURGOS', status: 'CLOSED' }),
     /^Subvención del Ayuntamiento de Burgos: Bono taxi\. Plazo cerrado\./);
+});
+
+test('a closed call says so in its title and description', () => {
+  const g = { plain_title: 'Premio de poesía', granting_body: 'MADRID — DISTRITO DE TETUÁN', status: 'OPEN', deadline_date: '2026-10-20' };
+  assert.equal(grantSeoTitle(g, '2026-11-27'), 'Premio de poesía 2026 (plazo cerrado) — convocatoria del Distrito de Tetuán | Plazo Abierto');
+  assert.match(grantSeoDescription(g, '2026-11-27'), /Plazo cerrado el 2026-10-20; ediciones nuevas/);
+  assert.doesNotMatch(grantSeoTitle(g, '2026-10-20'), /cerrado/, 'last day is still open');
 });
 
 const EX = JSON.stringify({ para_que: 'Para arreglar el local.', quien_puede: 'Asociaciones.' });
@@ -45,12 +52,16 @@ test('on the site only while it can be applied for: gone the day after the deadl
   assert.ok(!isGrantLive({ status: 'CLOSED', deadline_date: null }, today), 'direct award');
 });
 
-test('index: on the site and with our explanation; never a raw BDNS record', () => {
+test('index: open or closed within a year, with our explanation; never a raw BDNS record', () => {
   const today = '2026-11-16';
   assert.ok(isGrantIndexable({ status: 'OPEN', plain_explainer: EX }, today));
   assert.ok(isGrantIndexable({ status: 'OPEN', deadline_date: '2026-11-20', plain_explainer: EX }, today));
-  assert.ok(!isGrantIndexable({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: EX }, today), 'expired');
-  assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: '2026-09-20', plain_explainer: EX }, today), 'closed');
+  assert.ok(isGrantIndexable({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: EX }, today), 'expired: keeps its page');
+  assert.ok(isGrantIndexable({ status: 'CLOSED', deadline_date: '2026-09-20', plain_explainer: EX }, today), 'closed: keeps its page');
+  assert.ok(isGrantIndexable({ status: 'CLOSED', deadline_date: '2025-10-20', plain_explainer: EX }, today), 'closed 392 days ago');
+  assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: '2025-09-01', plain_explainer: EX }, today), 'closed over 400 days ago');
+  assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: null, plain_explainer: EX }, today), 'direct award: never had a window');
+  assert.ok(!isGrantKept({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: null }, today), 'closed without our explanation: 410');
   assert.ok(!isGrantIndexable({ status: 'OPEN', plain_explainer: null }, today), 'no explanation yet');
   assert.ok(!isGrantIndexable({ status: 'OPEN', plain_explainer: '{"para_que":" "}' }, today), 'empty explanation');
   assert.ok(!isGrantIndexable({ status: 'OPEN', plain_explainer: 'not json' }, today));

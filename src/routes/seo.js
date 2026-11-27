@@ -10,15 +10,15 @@ import { BASE_URL, BENEFICIARIO_TYPES as TYPES, esc, slugify, grantPath, daysLef
 import { NATIONWIDE } from '../ingest/regions.js';
 import { alertBox, ALERT_ASSETS } from '../seoUtils.js';
 import { isBusinessGrant } from '../negocios.js';
-import { grantSeoTitle, grantSeoDescription, isGrantIndexable, isGrantLive, whoCanApplyShort, amountLabel, realAmount } from '../grantSeo.js';
-import { relatedOpenGrants } from '../seoQueries.js';
-import { organismFor } from '../organismos.js';
+import { grantSeoTitle, grantSeoDescription, isGrantIndexable, isGrantLive, isGrantKept, whoCanApplyShort, amountLabel, realAmount } from '../grantSeo.js';
+import { relatedOpenGrants, otherEditions } from '../seoQueries.js';
+import { organismFor, monthYear } from '../organismos.js';
 import { siteHeader, siteFooter, liveHubs, pageShell, hubNav, ESTATALES_PATH } from '../siteChrome.js';
 
 export const seoRouter = Router();
 
 function deadlineLabel(g) {
-  if (g.status === 'CLOSED') return 'Plazo cerrado';
+  if (!isGrantLive(g)) return 'Plazo cerrado';
   if (g.is_rolling) return 'Plazo continuo (sin fecha límite)';
   if (!g.deadline_date) return 'Plazo por confirmar';
   const d = daysLeft(g.deadline_date);
@@ -27,8 +27,8 @@ function deadlineLabel(g) {
   return label.charAt(0).toUpperCase() + label.slice(1) + est;
 }
 
-// Open grants offered on the 410 page of an expired call: same town first, then province,
-// subject, comunidad (relatedOpenGrants, src/seoQueries.js).
+// Open grants offered on a closed call's page (and on the 410 page of one that has none): same
+// town first, then province, subject, comunidad (relatedOpenGrants, src/seoQueries.js).
 const relatedOpenList = (related) => related.length ? `
   <div class="card related-open">
     <h2>Convocatorias abiertas parecidas</h2>
@@ -40,8 +40,53 @@ const relatedOpenList = (related) => related.length ? `
     }).join('')}</ul>
   </div>` : '';
 
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const longDate = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? `${Number(m[3])} de ${MONTHS[Number(m[2]) - 1]} de ${m[1]}` : null; };
+// Editions are dated by when their plazo ended: BDNS's open_date is sometimes when the record
+// was registered, months after the call closed.
+const editionWhen = (e) => monthYear(e.deadline_date || e.open_date || e.created_at);
+
+// The other years of the same call (otherEditions): a link where the edition has a page.
+function editionsBlock(editions) {
+  if (!editions.length) return '';
+  const line = (e) => {
+    const name = esc(e.plain_title || e.title);
+    const when = editionWhen(e);
+    const state = isGrantLive(e) ? `abierta ahora${e.deadline_date ? `, hasta ${when}` : ''}` : when ? `plazo hasta ${when}` : 'cerrada';
+    return `<li>${isGrantKept(e) ? `<a href="${esc(grantPath(e))}">${name}</a>` : name}
+      <span class="muted">— ${esc(state)}</span></li>`;
+  };
+  return `
+    <div class="card">
+      <h2>Otras ediciones de esta convocatoria</h2>
+      <ul>${editions.slice(0, 8).map(line).join('')}</ul>
+    </div>`;
+}
+
+// Top of a closed call's page: that it is closed and since when, and where to go - the new
+// edition when there is one, otherwise when the last one opened (most come back every year).
+function closedBanner(g, editions) {
+  const since = longDate(g.deadline_date);
+  const next = editions.find(e => isGrantLive(e));
+  const earlier = editions.filter(e => !isGrantLive(e) && String(e.deadline_date || '') < String(g.deadline_date || ''));
+  const last = earlier[0] && editionWhen(earlier[0]);
+  const hint = next
+    ? `<p><strong>Ya hay una edición nueva abierta:</strong> <a href="${esc(grantPath(next))}">${esc(next.plain_title || next.title)}</a>
+       <span class="muted">— ${esc(next.deadline_date ? daysLabel(daysLeft(next.deadline_date)) : 'plazo abierto')}</span></p>`
+    : last
+      ? `<p>Se convoca de forma periódica: la edición anterior tuvo plazo hasta ${esc(last)}. Si sale una nueva, aparecerá en esta página.</p>`
+      : `<p>Muchas ayudas como esta se convocan cada año por las mismas fechas. Si sale una edición nueva, aparecerá en esta página. Mientras tanto, abajo tienes las abiertas parecidas.</p>`;
+  return `
+    <div class="closed-banner" role="status">
+      <p><strong>Plazo cerrado${since ? ` el ${esc(since)}` : ''}.</strong> Esta convocatoria ya no admite solicitudes.</p>
+      ${hint}
+    </div>`;
+}
+
 function renderPage(g) {
   const path = grantPath(g);
+  const live = isGrantLive(g);
+  const editions = otherEditions(g);
   const canonical = BASE_URL + path;
   const head = g.plain_title || g.title;
   // Says it is a subsidy and who gives it (src/grantSeo.js): titles that read like the event
@@ -129,7 +174,7 @@ function renderPage(g) {
       url: canonical,
       ...(g.granting_body ? { funder: { '@type': 'Organization', name: g.granting_body } } : {}),
       ...(realAmount(g.amount_max) ? { amount: { '@type': 'MonetaryAmount', currency: 'EUR', value: g.amount_max } } : {}),
-      ...(g.deadline_date && g.status !== 'CLOSED' ? { applicationDeadline: g.deadline_date } : {}),
+      ...(g.deadline_date && live ? { applicationDeadline: g.deadline_date } : {}),
     },
     {
       '@context': 'https://schema.org',
@@ -161,6 +206,7 @@ ${siteHeader()}
   </nav>
 
   <h1>${esc(head)}</h1>
+  ${live ? '' : closedBanner(g, editions)}
 
   <!-- Our plain-language guide first; the official BDNS record after it. -->
   ${g.ai_summary ? `<p class="desc">${esc(g.ai_summary)}</p>` : ''}
@@ -183,6 +229,8 @@ ${siteHeader()}
       <span class="official">Base de Datos Nacional de Subvenciones, n.º ${esc(g.bdns_ref)}</span></p>
   </div>
 
+  ${editionsBlock(editions)}
+  ${live ? '' : relatedOpenList(relatedOpenGrants(g))}
   ${relatedBlock}
 
   ${alertBox(isBusinessGrant(g) ? 'negocios' : 'subvenciones', {
@@ -205,10 +253,10 @@ seoRouter.get('/subvenciones/:slugId', (req, res, next) => {
     FROM grant_row gr LEFT JOIN grant_eligibility e ON e.grant_id = gr.id
     WHERE gr.bdns_ref = ? AND gr.published = 1`).get(m[2]);
   if (!g) return next();
-  // Expired calls (and direct awards) are not on the site (isGrantLive, src/grantSeo.js):
-  // 410 Gone, so search engines drop the address, with open grants like it for whoever
-  // followed an old link.
-  if (!isGrantLive(g)) {
+  // A closed call keeps its page, marked closed, for a year (isGrantKept, src/grantSeo.js).
+  // Direct awards, "closed" records with no date and calls closed longer than that: 410 Gone,
+  // so search engines drop the address, with open grants like it for whoever followed an old link.
+  if (!isGrantKept(g)) {
     return res.status(410).set('Content-Type', 'text/html; charset=utf-8').send(pageShell({
       title: 'Convocatoria terminada | Plazo Abierto',
       description: 'El plazo de esta convocatoria ha terminado. Consulta las subvenciones con el plazo abierto.',

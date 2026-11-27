@@ -4,7 +4,7 @@
 // that would actually 404 - it re-checks the exact same MIN_LIVE-gated queries the hub
 // routes use (src/seoQueries.js), not a cached/stale count.
 import { Router } from 'express';
-import { isGrantIndexable } from '../grantSeo.js';
+import { isGrantIndexable, isGrantLive } from '../grantSeo.js';
 import { db } from '../db.js';
 import { BASE_URL, esc, grantPath, licitacionPath, slugify, todayInSpain, CCAA_SLUGS, PROVINCE_CCAA, CATEGORY_SLUGS, BENEFICIARIO_SLUGS } from '../seoUtils.js';
 import { ccaaHub, provinceHub, categoryHub, estatalesHub, beneficiarioHub, beneficiarioCcaaHub } from '../seoQueries.js';
@@ -35,21 +35,32 @@ sitemapRouter.get('/sitemap_index.xml', (req, res) => {
 });
 
 // Every indexable published grant (isGrantIndexable, src/grantSeo.js - the same test the page
-// uses, so the sitemap never lists a noindex or a 410 page): calls still open today, with our
-// plain-language explanation. Expired calls, direct awards, grants without the explanation
-// and unpublished grants are not here.
-// Prioritised per §6 - "small crawl budget on a new domain, prioritise what closes
-// soon" - closing soonest first.
+// uses, so the sitemap never lists a noindex or a 410 page): calls open today, then calls
+// closed within the last year (they keep their page, marked closed), all with our
+// plain-language explanation. Direct awards, grants without the explanation and unpublished
+// grants are not here. Open calls first, closing soonest first (§6: small crawl budget on a
+// new domain), at a higher priority than the closed ones.
 sitemapRouter.get('/sitemap-grants.xml', (req, res) => {
+  const today = todayInSpain();
   const rows = db.prepare(`
-    SELECT bdns_ref, plain_title, title, status, deadline_date, is_rolling, created_at, plain_explainer
-    FROM grant_row WHERE published = 1 AND status != 'CLOSED' AND plain_explainer IS NOT NULL
-    ORDER BY deadline_date IS NULL, deadline_date
+    SELECT bdns_ref, plain_title, title, status, deadline_date, is_rolling, created_at, closed_at, plain_explainer
+    FROM grant_row WHERE published = 1 AND plain_explainer IS NOT NULL
+      AND (status != 'CLOSED' OR deadline_date IS NOT NULL)
     LIMIT ?`).all(MAX_PER_SITEMAP);
 
-  const today = todayInSpain();
-  const entries = rows.filter(g => isGrantIndexable(g, today))
-    .map(g => urlTag(grantPath(g), (g.created_at || '').slice(0, 10) || null, 0.7));
+  const open = [], closed = [];
+  for (const g of rows) {
+    if (!isGrantIndexable(g, today)) continue;
+    (isGrantLive(g, today) ? open : closed).push(g);
+  }
+  const byDeadline = (a, b) => (a.deadline_date == null) - (b.deadline_date == null) || String(a.deadline_date).localeCompare(String(b.deadline_date));
+  open.sort(byDeadline);
+  closed.sort((a, b) => byDeadline(b, a));
+  const entries = [
+    ...open.map(g => urlTag(grantPath(g), (g.created_at || '').slice(0, 10) || null, 0.7)),
+    // lastmod: the day the page turned into a closed one
+    ...closed.map(g => urlTag(grantPath(g), String(g.closed_at || g.deadline_date || '').slice(0, 10) || null, 0.4)),
+  ];
   res.set('Content-Type', 'application/xml; charset=utf-8').send(urlset(entries));
 });
 
