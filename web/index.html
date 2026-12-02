@@ -247,7 +247,10 @@ function render() {
       <p class="desc">${esc(g.ai_summary || '')}</p>
       <div class="facts">
         <span class="chip"><span class="k">Cuantía</span><span class="v">${amount}</span></span>
-        ${g.territory_scope ? `<span class="chip"><span class="k">Ámbito</span><span class="v">${esc(g.territory_scope)}</span></span>` : ''}
+        ${g.territory_scope ? `<span class="chip"><span class="k">Ámbito</span>${String(g.territory_scope).length > 40
+          // Long scopes (lists of towns, legal wording) fold to one line so every card keeps its shape.
+          ? `<details class="v fold"><summary title="Ver todo">${esc(g.territory_scope)}</summary></details>`
+          : `<span class="v">${esc(g.territory_scope)}</span>`}</span>` : ''}
         ${types ? `<span class="chip"><span class="k">Pueden pedirla</span><span class="v">${esc(types)}</span></span>` : ''}
       </div>
       ${g.category || funds ? `<div class="tags">${g.category ? `<span class="tag">${esc(g.category)}</span>` : ''}${funds ? `<span class="tag">${esc(funds)}</span>` : ''}</div>` : ''}

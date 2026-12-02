@@ -119,6 +119,15 @@ h1 { font-size: 2rem; line-height: 1.15; }
 }
 .grant-card .facts .chip .k { display: inline; font-size: .76rem; }
 .grant-card .facts .chip .v { line-height: 1.35; overflow-wrap: anywhere; }
+/* Long "Ámbito": one truncated line with ▾; open shows the full text instead. */
+.grant-card .facts .fold { min-width: 0; }
+.grant-card .facts .fold summary {
+  list-style: none; cursor: pointer; display: block; position: relative; padding-right: 1.1rem;
+}
+.grant-card .facts .fold summary::-webkit-details-marker { display: none; }
+.grant-card .facts .fold summary::after { content: "▾"; color: var(--muted); position: absolute; right: 0; top: 0; }
+.grant-card .facts .fold[open] summary::after { content: "▴"; }
+.grant-card .facts .fold:not([open]) summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grant-card .tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .7rem; }
 .grant-card .tags .tag { margin: 0; }
 /* The three buttons and the panels they open: one even stack. */
