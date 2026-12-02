@@ -511,7 +511,18 @@ function applyChatResult(j, bubble) {
     setPlace({ ...j.place, type: 'chat' }, { silent: true });
     if (!(j.total > 0)) render();
   }
+  if (!(j.total > 0)) {
+    // Nothing fits: the list below is the unfiltered area list - say so, or it reads as the answer.
+    setChatMatch(null);
+    const note = document.getElementById('chat-filter-note');
+    document.getElementById('chat-filter-text').textContent = place
+      ? `El asistente no ha encontrado ninguna que encaje. Debajo tienes todas las abiertas para ${place.label || place.name}, sin filtrar por tema.`
+      : 'El asistente no ha encontrado ninguna que encaje. Debajo tienes todas las abiertas, sin filtrar.';
+    document.getElementById('chat-filter-clear').hidden = true;
+    note.hidden = false;
+  }
   if (j.total > 0) {
+    document.getElementById('chat-filter-clear').hidden = false;
     setChatMatch(j.matches, j.total, j.place?.label);
     const a = document.createElement('a');
     a.href = '#abiertas';
