@@ -268,6 +268,7 @@ const placeClear = document.getElementById('place-clear');
 
 function setPlace(p, { silent = false } = {}) {
   place = p;
+  placeSeq++; clearTimeout(placeTimer);   // a lookup still in flight must not override this pick
   if (!silent) { chatMatch = null; const n = document.getElementById('chat-filter-note'); if (n) n.hidden = true; }
   // `label` is the place they typed (maybe a pedanía); `name` is the municipality it
   // resolves to, which is what matches ayuntamiento-level grants.
@@ -282,14 +283,41 @@ function setPlace(p, { silent = false } = {}) {
 }
 
 let placeTimer, placeSeq = 0;
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+async function lookupPlace(q) {
+  return (await (await fetch('/api/municipios?q=' + encodeURIComponent(q))).json()).matches || [];
+}
+// Typing a name and pressing Enter (or leaving the box) must apply it too: before, only a
+// click on the dropdown did, so "Villotilla" sat in the box while the list still showed
+// all of Spain.
+async function commitTyped({ onlyExact = false } = {}) {
+  const q = placeInput.value.trim();
+  if (!q) { if (place) setPlace(null); return; }
+  if (place && fold(q) === fold(place.label || place.name)) { placeMenu.hidden = true; return; }
+  if (q.length < 2) return;
+  clearTimeout(placeTimer);
+  const seq = ++placeSeq;
+  let matches = [];
+  try { matches = await lookupPlace(q); } catch { return; }
+  if (seq !== placeSeq) return;
+  const exact = matches.find(m => fold(m.label) === fold(q));
+  const pick = exact || (onlyExact ? (matches.length === 1 ? matches[0] : null) : matches[0]);
+  if (pick) setPlace(pick);
+}
+placeInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') { ev.preventDefault(); commitTyped(); }
+  if (ev.key === 'Escape') placeMenu.hidden = true;
+});
+placeInput.addEventListener('change', () => commitTyped({ onlyExact: true }));
 placeInput.addEventListener('input', () => {
   clearTimeout(placeTimer);
   const q = placeInput.value.trim();
+  if (!q && place) { setPlace(null); return; }   // the search box's ✕ clears the place
   if (q.length < 2) { placeMenu.hidden = true; return; }
   placeTimer = setTimeout(async () => {
     const seq = ++placeSeq;
     try {
-      const r = await (await fetch('/api/municipios?q=' + encodeURIComponent(q))).json();
+      const r = { matches: await lookupPlace(q) };
       if (seq !== placeSeq) return;                 // a later keystroke already won
       if (!r.matches.length) {
         placeMenu.innerHTML = '<div class="place-empty">No lo encontramos. '
