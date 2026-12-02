@@ -155,6 +155,18 @@ function inTerritory(g, place) {
 // The grant is for one municipality and we don't know the asker is from there.
 export const onlyForOtherTown = (g, place) => !!g.municipality && (!place?.name || place.fromProvince) && g.municipality !== place?.name;
 
+// Closed calls of the last ~18 months (direct awards included): when nothing is open, who has
+// paid for this here before is the useful answer - "la Diputación de Palencia ha dado ayudas
+// para alumbrado a varios pueblos" tells a mayor whom to ask. Never shown as open.
+const PAST_MONTHS = 18;
+const pastGrants = () => db.prepare(`
+  SELECT g.id, g.bdns_ref, g.title, g.plain_title, g.granting_body, g.region, g.province, g.municipality, g.category,
+         g.ai_summary, g.plain_explainer, g.amount_max, g.budget_total, g.source_url, g.is_rolling, g.beneficiarios_bdns,
+         COALESCE(g.deadline_date, substr(g.created_at, 1, 10)) AS deadline, 0 AS deadline_estimated,
+         e.entity_types, e.applicant_v, e.funds_what, e.territory_scope
+  FROM grant_row g LEFT JOIN grant_eligibility e ON e.grant_id = g.id
+  WHERE g.status = 'CLOSED' AND COALESCE(g.deadline_date, substr(g.created_at, 1, 10)) >= date('now', '-${PAST_MONTHS} months')`).all();
+
 // Built per search: "still open" depends on today's date.
 const openGrants = () => db.prepare(`
   SELECT g.id, g.bdns_ref, g.title, g.plain_title, g.granting_body, g.region, g.province, g.municipality, g.category,
@@ -170,7 +182,7 @@ const openGrants = () => db.prepare(`
 // `groups` (from the AI reading of the question, src/chatAI.js): each group is one concept
 // with its related words ("energía" -> energética, renovable, autoconsumo, fotovoltaica...);
 // any of them counts, in title or summary. Without groups, the question's own words are used.
-export function searchGrants(message, { place = null, section = null, groups = null, business: forceBusiness = null } = {}) {
+export function searchGrants(message, { place = null, section = null, groups = null, business: forceBusiness = null, past = false } = {}) {
   const business = section === 'negocios' || (forceBusiness ?? isBusinessQuestion(message));
   // The place's own words ("Huelva", "valenciana", "Medina de Pomar") are not the topic.
   const placeWords = new Set(place ? words([place.label, place.name, place.province, place.ccaa].join(' '))
@@ -182,7 +194,7 @@ export function searchGrants(message, { place = null, section = null, groups = n
     ? aiGroups.map(gr => ({ word: gr[0], alts: [...new Set(gr.map(stem))], ai: true }))
     : topicTerms(message).filter(t => !placeWords.has(t.word) && !placeWords.has(t.word.replace(/n[ao]$/, '')));
   const placeGals = galIdsForPlace(place);
-  const pool = openGrants().filter(g => inTerritory(g, place) && !isOtherGalGrant(g, place, placeGals)
+  const pool = (past ? pastGrants() : openGrants()).filter(g => inTerritory(g, place) && !isOtherGalGrant(g, place, placeGals)
     && (!business || isBusinessGrant(g)));
   let scored;
   let fallback = null;

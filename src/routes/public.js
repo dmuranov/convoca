@@ -203,6 +203,14 @@ function formatForChat(rows) {
     `  Más info: ${g.source_url || 'n/d'}`).join('\n\n');
 }
 
+// Closed calls on the same topic in the same area (src/chatAI.js history()), for when nothing is open.
+function pastBlock(past) {
+  if (!past?.length) return '';
+  return 'ANTECEDENTES - convocatorias YA CERRADAS (o concedidas directamente) en los últimos 18 meses sobre ese tema en su zona. NO están abiertas:\n'
+    + past.map(g => `- ${g.plain_title || g.title} | ${g.granting_body || 'n/d'} | fecha: ${g.deadline ? formatFechaEs(g.deadline) : 'n/d'}`
+      + ` | territorio: ${[g.region, g.province, g.municipality].filter(Boolean).join(' / ') || 'n/d'}`).join('\n');
+}
+
 // The client sends back whatever it stored; re-resolve it against our own dictionaries so
 // the SQL filter only ever sees values we recognise.
 const VALID_PROVINCES = new Set(Object.values(INE_PROVINCES));
@@ -229,6 +237,7 @@ Reglas estrictas:
 - Empieza diciendo cuántas has encontrado, con el número exacto del RESULTADO (por ejemplo: "He encontrado 3 ayudas abiertas para pymes en Segovia; te las he dejado en la lista de la página."). Si son más de las que ves, recomienda las mejores (máximo 3) y di que el resto está en la lista.
 - Si el RESULTADO es 0, dilo claramente ("No he encontrado ninguna convocatoria abierta para eso en...") y no menciones la lista de la página: cuando no hay resultados no se filtra. Si no sabemos el territorio, pregunta de qué pueblo o provincia es: puede escribirlo en la pregunta o elegirlo en "¿De dónde eres?", encima de la lista. Si sí lo sabemos, sugiere volver a mirar más adelante o escribir a hola@plazoabierto.es.
 - Si la búsqueda no tiene tema ni sabemos quién pregunta y el RESULTADO pasa de 15, no recomiendes ninguna al azar: di cuántas hay en su zona y pídele que diga quién es o qué necesita para afinar (por ejemplo: el ayuntamiento o la junta vecinal, una asociación o club, un agricultor, un negocio, un particular), con un ejemplo de pregunta.
+- Si el RESULTADO es 0 y hay un bloque ANTECEDENTES, úsalo para que la respuesta sirva de algo: di quién ha pagado eso en su zona hace poco (el órgano, p. ej. la Diputación de Palencia, y de qué iba), dejando muy claro que está cerrado, y recomiéndale preguntar a ese órgano si va a repetir o si concede ayudas directas a ayuntamientos, y estar atento. Si varias son concesiones a ayuntamientos concretos, dilo así ("ha subvencionado el alumbrado de varios pueblos"). Nunca presentes un antecedente como abierto ni inventes fechas de reapertura.
 - Si el RESULTADO dice que ninguna es específica del tema, dilo así y presenta las de negocios de la zona como alternativa.
 - Si una convocatoria tiene "No cubre" y eso afecta a lo que quiere hacer quien pregunta, avísale con claridad.
 - Si las encontradas son ayudas generales para empresas y ninguna es específica de su actividad (por ejemplo, ninguna agraria para quien quiere cultivar), díselo claramente.
@@ -340,7 +349,7 @@ publicRouter.post('/api/chat', async (req, res) => {
         // Only the instructions are byte-identical across visitors, so only they are worth
         // caching. The listing below varies per territory and would never hit.
         { type: 'text', text: CHAT_SYSTEM, cache_control: { type: 'ephemeral', ttl: '1h' } },
-        { type: 'text', text: [`${header}\n\n${listing || '(ninguna)'}`, galContext(place)].filter(Boolean).join('\n\n') },
+        { type: 'text', text: [`${header}\n\n${listing || '(ninguna)'}`, pastBlock(found.past), galContext(place)].filter(Boolean).join('\n\n') },
       ],
       messages: [...past, { role: 'user', content: message }],
     });

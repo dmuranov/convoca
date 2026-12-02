@@ -135,7 +135,13 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
     const area = searchGrants(message, { place, section, groups: [], business: true }).grants.filter(g => !seen.has(g.id));
     candidates = [...candidates, ...area].slice(0, CHECK_MAX);
   }
-  if (!candidates.length) return { ...found, total: 0, grants: [], applicant: u.applicant || null, ai: true };
+  // Nothing open: what was paid for this here recently (same topic, same area), as history.
+  const history = () => {
+    if (!groups.length) return [];
+    const p = searchGrants(message, { place, section, groups, business, past: true });
+    return p.fallback ? [] : p.grants.slice(0, 6);
+  };
+  if (!candidates.length) return { ...found, total: 0, grants: [], past: history(), applicant: u.applicant || null, ai: true };
 
   // Check the candidates; keep only the real matches.
   try {
@@ -147,7 +153,7 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
       `Pregunta: ${message}${who}${u.activity ? `\nActividad de quien pregunta: ${u.activity}` : ''}\nConceptos buscados: ${concepts}${business ? '\nQuien pregunta tiene o quiere montar un negocio.' : ''}\n\nConvocatorias:\n${list}`, CHECK_SCHEMA, 400);
     const keep = [...new Set(relevant)].filter(n => n >= 1 && n <= candidates.length).sort((a, b) => a - b);
     const grants = keep.map(n => candidates[n - 1]);
-    return { ...found, grants, total: grants.length, fallback: null, checked: candidates.length, applicant: u.applicant || null, activity: u.activity || null, ai: true };
+    return { ...found, grants, total: grants.length, past: grants.length ? [] : history(), fallback: null, checked: candidates.length, applicant: u.applicant || null, activity: u.activity || null, ai: true };
   } catch (e) {
     console.warn('chatAI: check failed:', e.message);
     return { ...found, applicant: u.applicant || null, ai: true };
