@@ -113,7 +113,10 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
   } catch (e) {
     console.warn('chatAI: understand failed:', e.message);
   }
-  const place = pickedPlace || (u && placeFromUnderstanding(u)) || placeFromText(message)
+  // A place named in the question ("¿y en Soria?") beats the one saved in the picker; the
+  // model's reading of the question is trusted before the plain-text scan, which can mistake
+  // a word for a town ("el campo").
+  const place = (u && placeFromUnderstanding(u)) || pickedPlace || placeFromText(message)
     || [...past].reverse().filter(m => m.role === 'user').map(m => placeFromText(m.content)).find(Boolean) || null;
   if (!u) return { ...searchGrants(message, { place, section }), ai: false };
 

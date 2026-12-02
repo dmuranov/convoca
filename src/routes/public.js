@@ -224,7 +224,8 @@ Cómo funciona: antes de que respondas, el sistema ya ha buscado en todas las co
 
 Reglas estrictas:
 - Empieza diciendo cuántas has encontrado, con el número exacto del RESULTADO (por ejemplo: "He encontrado 3 ayudas abiertas para pymes en Segovia; te las he dejado en la lista de la página."). Si son más de las que ves, recomienda las mejores (máximo 3) y di que el resto está en la lista.
-- Si el RESULTADO es 0, dilo claramente ("No he encontrado ninguna convocatoria abierta para eso en...") y no menciones la lista de la página: cuando no hay resultados no se filtra. Si no sabemos el territorio, pregunta de qué pueblo o provincia es: puede escribirlo en la pregunta o arriba en "¿De dónde eres?". Si sí lo sabemos, sugiere volver a mirar más adelante o escribir a hola@plazoabierto.es.
+- Si el RESULTADO es 0, dilo claramente ("No he encontrado ninguna convocatoria abierta para eso en...") y no menciones la lista de la página: cuando no hay resultados no se filtra. Si no sabemos el territorio, pregunta de qué pueblo o provincia es: puede escribirlo en la pregunta o elegirlo en "¿De dónde eres?", encima de la lista. Si sí lo sabemos, sugiere volver a mirar más adelante o escribir a hola@plazoabierto.es.
+- Si la búsqueda no tiene tema ni sabemos quién pregunta y el RESULTADO pasa de 15, no recomiendes ninguna al azar: di cuántas hay en su zona y pídele que diga quién es o qué necesita para afinar (por ejemplo: el ayuntamiento o la junta vecinal, una asociación o club, un agricultor, un negocio, un particular), con un ejemplo de pregunta.
 - Si el RESULTADO dice que ninguna es específica del tema, dilo así y presenta las de negocios de la zona como alternativa.
 - Si una convocatoria tiene "No cubre" y eso afecta a lo que quiere hacer quien pregunta, avísale con claridad.
 - Si las encontradas son ayudas generales para empresas y ninguna es específica de su actividad (por ejemplo, ninguna agraria para quien quiere cultivar), díselo claramente.

@@ -10,7 +10,7 @@
 //   3. the result - an exact count and the matching grants - goes to the assistant AND back to the
 //      page, which filters its list to exactly those grants.
 import { db } from './db.js';
-import { MUNICIPIOS, findMunicipio } from './municipios.js';
+import { MUNICIPIOS, findMunicipio, findPedania } from './municipios.js';
 import { CCAA, INE_PROVINCES, NATIONWIDE } from './ingest/regions.js';
 import { isBusinessGrant } from './negocios.js';
 import { grantStillOpenSql } from './seoUtils.js';
@@ -45,6 +45,16 @@ for (const [a, c] of Object.entries({ 'comunidad valenciana': 'Comunitat Valenci
   'castilla y leon': 'Castilla y León', 'islas canarias': 'Canarias', 'comunidad de madrid': 'Comunidad de Madrid',
   'region de murcia': 'Región de Murcia', andalucia: 'Andalucía', aragon: 'Aragón', 'principado de asturias': 'Asturias' })) addCcaa(a, c);
 
+// A municipality, or else a pedanía (Villotilla -> its municipality Villaturde, labelled Villotilla),
+// as the place the rest of the search uses. A municipality wins when both exist.
+function townPlace(cand, province) {
+  const muni = findMunicipio(cand);
+  if (muni && (!province || muni.province === province)) return { ccaa: muni.ccaa, province: muni.province, name: muni.name, label: muni.name };
+  const ped = findPedania(cand, province);
+  if (ped) return { ccaa: ped.parent.ccaa, province: ped.parent.province, name: ped.parent.name, label: ped.label };
+  return null;
+}
+
 const has = (text, phrase) => new RegExp(`(^|[^a-z0-9ñ])${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9ñ]|$)`).test(text);
 
 // The place a question names, or null. Region phrases first ("Comunidad Valenciana" must not read
@@ -62,8 +72,8 @@ export function placeFromText(message) {
     for (let n = Math.min(4, ws.length); n >= 1; n--) {
       const cand = ws.slice(0, n).join(' ');
       if (cand.length < 4 || PROVINCE_ALIASES.has(cand) || CCAA_ALIASES.has(cand)) continue;
-      const muni = findMunicipio(cand);
-      if (muni && (!prov || muni.province === prov[1])) return { ccaa: muni.ccaa, province: muni.province, name: muni.name, label: muni.name };
+      const town = townPlace(cand, prov?.[1]);
+      if (town) return town;
     }
   }
   // A town at the very end with no preposition: "tramitacion de subvenciones requena". Only at the
@@ -73,8 +83,8 @@ export function placeFromText(message) {
   for (let n = Math.min(3, tail.length); n >= 1; n--) {
     const cand = tail.slice(-n).join(' ');
     if (cand.length < 5 || NOT_PLACES.has(cand) || STOP.has(cand) || PROVINCE_ALIASES.has(cand) || CCAA_ALIASES.has(cand)) continue;
-    const muni = findMunicipio(cand);
-    if (muni && (!prov || muni.province === prov[1])) return { ccaa: muni.ccaa, province: muni.province, name: muni.name, label: muni.name };
+    const town = townPlace(cand, prov?.[1]);
+    if (town) return town;
   }
   if (prov) {
     // "Burgos", "Huelva", "Albacete": most people naming the capital live in it, so its own

@@ -248,4 +248,33 @@ nav.hub-nav {
 .chat-filter-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem;
   background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .9rem; margin: .8rem 0; }
 .chat-filter-note[hidden] { display: none; }
+
+/* The assistant at the top of the home page: a big question box, examples, the answer below it. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ask { max-width: 720px; margin: 0 auto; text-align: left; }
+.ask-form {
+  display: flex; gap: .5rem; align-items: stretch; background: var(--card);
+  border: 2px solid var(--accent); border-radius: 16px; padding: .45rem; box-shadow: var(--shadow);
+}
+.ask-form textarea {
+  flex: 1; margin: 0; border: 0; resize: none; font: inherit; font-size: 1.05rem;
+  padding: .55rem .7rem; background: transparent; min-height: 3.2rem;
+}
+.ask-form textarea:focus { outline: none; }
+.ask-form .btn { align-self: stretch; white-space: nowrap; border-radius: 12px; }
+.ask-examples { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; justify-content: center; margin: .7rem 0 0; }
+.ask-examples[hidden] { display: none; }
+.ask-examples button {
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem;
+  font: inherit; font-size: .85rem; color: var(--accent-dark); cursor: pointer;
+}
+.ask-examples button:hover { border-color: var(--accent); }
+.ask #chat-log:empty { display: none; }
+.ask #chat-log { margin-top: .8rem; display: flex; flex-direction: column; }
+.ask .msg { max-width: 100%; font-size: 1rem; line-height: 1.5; }
+.ask .msg.user { max-width: 85%; align-self: flex-end; }
+@media (max-width: 560px) {
+  .ask-form { flex-direction: column; }
+  .ask-form .btn { width: 100%; }
+}
 .chat-list-link { font-size: .85rem; font-weight: 600; }

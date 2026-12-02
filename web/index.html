@@ -33,12 +33,30 @@
     <br>
     <span class="pill">En tu idioma, con la fecha clara</span>
     <h1>Que tu pueblo no pierda ni una subvención</h1>
-    <p class="sub">Ayudas y subvenciones para pueblos, asociaciones, entidades locales y negocios rurales.
-    Vigilamos a diario las convocatorias públicas y las traducimos a tres líneas claras:
+    <p class="sub">Cuéntanos qué necesitas, con tus palabras, y te decimos qué ayudas abiertas te sirven:
     qué paga, cuánto y hasta cuándo.</p>
-    <a class="btn" href="#asistente">Pregunta con tus palabras</a>
-    <a class="btn ghost" href="#abiertas" style="margin-left:.5rem">Ver convocatorias abiertas</a>
-    <p class="muted" style="margin-top:.8rem">¿Tienes o quieres abrir un negocio en un pueblo? Mira las <a href="/negocios">ayudas para negocios y el grupo LEADER de tu comarca</a>.</p>
+
+    <!-- The assistant is the main way in: one question replaces scrolling the whole list. -->
+    <div class="ask" id="asistente">
+      <form id="chat-form" class="ask-form">
+        <label for="chat-input" class="visually-hidden">¿Qué necesitas?</label>
+        <textarea id="chat-input" rows="2" maxlength="1000" autocomplete="off"
+          placeholder="Por ejemplo: acabamos de crear un club de danzas tradicionales en Villotilla"></textarea>
+        <button class="btn" type="submit">Buscar ayudas</button>
+      </form>
+      <div class="ask-examples" id="ask-examples">
+        <span class="muted">Prueba:</span>
+        <button type="button">Ayudas para Villotilla (Palencia)</button>
+        <button type="button">Acabamos de crear un club de danzas tradicionales</button>
+        <button type="button">Hay que arreglar el tejado del centro cultural</button>
+        <button type="button">Soy agricultor y quiero modernizar la explotación</button>
+        <button type="button">Quiero abrir un bar en el pueblo</button>
+      </div>
+      <div id="chat-log" aria-live="polite"></div>
+    </div>
+
+    <p class="muted" style="margin-top:1rem"><a href="#abiertas">Ver todas las convocatorias abiertas</a> ·
+    ¿Negocio en un pueblo? <a href="/negocios">Ayudas para negocios y tu grupo LEADER</a></p>
 
     <div class="stats">
       <div class="stat"><div class="n" id="st-open">—</div><div class="l">convocatorias abiertas ahora</div></div>
@@ -74,19 +92,6 @@
     <p class="muted" id="empty" hidden style="text-align:center">
       Ahora mismo no hay convocatorias publicadas en el índice. Pregunta al asistente o
     escríbenos y te avisamos en cuanto salga algo.</p>
-  </section>
-
-  <section class="card" id="asistente" style="margin-top:2.5rem">
-    <h2>Pregunta al asistente</h2>
-    <p class="muted">Cuéntalo como lo dirías en el bar — por ejemplo:
-    <em>«necesitamos arreglar el tejado del centro cultural»</em> — y te decimos si hay ayuda para eso.</p>
-    <div id="chat">
-      <div id="chat-log"></div>
-      <form id="chat-form">
-        <input id="chat-input" maxlength="1000" placeholder="Escribe tu pregunta…" autocomplete="off">
-        <button class="btn" type="submit">Enviar</button>
-      </form>
-    </div>
   </section>
 
   <section class="grid2" style="margin-top:2rem">
@@ -407,7 +412,15 @@ function add(role, text) {
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
 }
-add('bot', 'Hola 👋 Soy el asistente de Plazo Abierto. Cuéntame qué necesita tu pueblo o tu asociación y te digo si hay ayudas abiertas.');
+// Enter sends (Shift+Enter for a new line); an example button asks its own question.
+document.getElementById('chat-input').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); document.getElementById('chat-form').requestSubmit(); }
+});
+document.getElementById('ask-examples').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.getElementById('chat-input').value = b.textContent.trim();
+  document.getElementById('chat-form').requestSubmit();
+});
 document.getElementById('contact-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const form = ev.target;
@@ -443,6 +456,7 @@ document.getElementById('chat-form').addEventListener('submit', async (ev) => {
   const message = input.value.trim();
   if (!message) return;
   input.value = '';
+  document.getElementById('ask-examples').hidden = true;   // after the first question they are noise
   add('user', message);
   history.push({ role: 'user', content: message });
   add('bot', '…');
@@ -481,12 +495,18 @@ document.getElementById('chat-filter-clear')?.addEventListener('click', () => se
 // Called after each assistant reply: filter the list, and give the reply a link to it.
 function applyChatResult(j, bubble) {
   if (!j || !Array.isArray(j.matches)) return;
+  // The place the assistant understood ("…en Villotilla") becomes the visitor's place, so the
+  // list and the next question use it too.
+  if (j.place?.ccaa && (j.place.label !== (place?.label || place?.name))) {
+    setPlace({ ...j.place, type: 'chat' }, { silent: true });
+    if (!(j.total > 0)) render();
+  }
   if (j.total > 0) {
     setChatMatch(j.matches, j.total, j.place?.label);
     const a = document.createElement('a');
     a.href = '#abiertas';
     a.className = 'chat-list-link';
-    a.textContent = `Ver las ${j.total} en la lista ↑`;
+    a.textContent = j.total === 1 ? 'Ver la ayuda ↓' : `Ver las ${j.total} ayudas ↓`;
     bubble.appendChild(document.createElement('br'));
     bubble.appendChild(a);
   }
