@@ -13,6 +13,7 @@ import { db } from './db.js';
 import { MUNICIPIOS, findMunicipio, findPedania } from './municipios.js';
 import { CCAA, INE_PROVINCES, NATIONWIDE } from './ingest/regions.js';
 import { isBusinessGrant } from './negocios.js';
+import { galIdsForPlace, isOtherGalGrant } from './gal.js';
 import { grantStillOpenSql } from './seoUtils.js';
 
 const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -180,7 +181,9 @@ export function searchGrants(message, { place = null, section = null, groups = n
   const terms = aiGroups
     ? aiGroups.map(gr => ({ word: gr[0], alts: [...new Set(gr.map(stem))], ai: true }))
     : topicTerms(message).filter(t => !placeWords.has(t.word) && !placeWords.has(t.word.replace(/n[ao]$/, '')));
-  const pool = openGrants().filter(g => inTerritory(g, place) && (!business || isBusinessGrant(g)));
+  const placeGals = galIdsForPlace(place);
+  const pool = openGrants().filter(g => inTerritory(g, place) && !isOtherGalGrant(g, place, placeGals)
+    && (!business || isBusinessGrant(g)));
   let scored;
   let fallback = null;
   if (!terms.length) {

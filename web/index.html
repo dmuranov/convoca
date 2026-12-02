@@ -194,6 +194,8 @@ function render() {
         if (g.region === NATIONWIDE) return true;
         if (g.region !== place.ccaa) return false;
         if (g.province && g.province !== place.province) return false;
+        // Another comarca's LEADER call (Segovia Sur, Cerrato...) is not for this town.
+        if (g.gal && Array.isArray(place.gals) && !g.gal.some(id => place.gals.includes(id))) return false;
         // Town-only money: needs an exact municipality match, so a visitor who only
         // named their province never sees it.
         if (g.municipality) return g.municipality === place.name;
@@ -400,6 +402,14 @@ document.getElementById('grid').addEventListener('click', (ev) => {
       if (saved?.ccaa) setPlace(saved, { silent: true });
     } catch { /* private mode / blocked storage: just show everything */ }
     render();
+    // A place saved before LEADER groups were known: look it up again once to learn them.
+    if (place?.name && !('gals' in place)) {
+      try {
+        const r = await (await fetch('/api/municipios?q=' + encodeURIComponent(place.label || place.name))).json();
+        const same = (r.matches || []).find(m => m.name === place.name && m.label === (place.label || place.name));
+        if (same) { setPlace({ ...place, gals: same.gals }, { silent: true }); render(); }
+      } catch { /* keep the old filter */ }
+    }
   } catch { document.getElementById('empty').hidden = false; }
 })();
 
@@ -497,7 +507,7 @@ function applyChatResult(j, bubble) {
   if (!j || !Array.isArray(j.matches)) return;
   // The place the assistant understood ("…en Villotilla") becomes the visitor's place, so the
   // list and the next question use it too.
-  if (j.place?.ccaa && (j.place.label !== (place?.label || place?.name))) {
+  if (j.place?.ccaa && (j.place.label !== (place?.label || place?.name) || !('gals' in (place || {})))) {
     setPlace({ ...j.place, type: 'chat' }, { silent: true });
     if (!(j.total > 0)) render();
   }

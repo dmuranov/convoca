@@ -11,7 +11,7 @@ import { anthropic, CHAT_MODEL } from '../llm.js';
 import { MUNICIPIOS, PEDANIAS, findMunicipio, fold } from '../municipios.js';
 import { NATIONWIDE, INE_PROVINCES, CCAA } from '../ingest/regions.js';
 import { notifyOperator } from '../notify.js';
-import { galContext, galLookup } from '../gal.js';
+import { galContext, galLookup, galIdsForBody, galIdsForPlace } from '../gal.js';
 import { isBusinessGrant, isLeaderGrant } from '../negocios.js';
 import { understandAndSearch } from '../chatAI.js';
 import { eligibilityForChat } from '../grantSeo.js';
@@ -69,7 +69,9 @@ publicRouter.get('/api/municipios', (req, res) => {
                  hint: `pedanía de ${p.parent.name}` }));
 
   // Municipalities before pedanías: an exact town name is the commoner intent.
-  res.json({ matches: [...provs, ...munis, ...peds].slice(0, 10) });
+  // `gals`: the town's LEADER group ids, so the list can hide other comarcas' LEADER calls.
+  res.json({ matches: [...provs, ...munis, ...peds].slice(0, 10)
+    .map(m => ({ ...m, gals: galIdsForPlace(m) })) });
 });
 
 // sha comes from deploy.ps1 writing DEPLOYED_SHA next to server.js - lets deploy.ps1
@@ -99,6 +101,7 @@ publicRouter.get('/api/grants', (req, res) => {
     WHERE g.published = 1 AND g.status = 'OPEN' AND ${grantStillOpenSql()}
     ORDER BY g.deadline_date IS NULL, g.deadline_date
     LIMIT 5000`).all();
+  for (const r of rows) r.gal = galIdsForBody(r.granting_body);   // which LEADER group published it, if one
   const last = db.prepare('SELECT MAX(created_at) m FROM grant_row').get().m;
   // Regions present in the current result set, so the UI only offers filters that match something.
   const regions = [...new Set(rows.map(r => r.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -347,7 +350,7 @@ publicRouter.post('/api/chat', async (req, res) => {
     const reply = response.content.find(b => b.type === 'text')?.text
       || 'Perdona, no he podido responder. Inténtalo de nuevo.';
     res.json({ reply, remaining: Math.max(0, DAILY_CAP - used), total: found.total,
-      matches: found.grants.slice(0, 200).map(g => g.bdns_ref), place: place ? { label: place.label, ccaa: place.ccaa, province: place.province, name: place.name } : null });
+      matches: found.grants.slice(0, 200).map(g => g.bdns_ref), place: place ? { label: place.label, ccaa: place.ccaa, province: place.province, name: place.name, gals: galIdsForPlace(place) } : null });
   } catch (e) {
     console.error('chat error:', e.message);
     res.status(500).json({ error: 'El asistente no está disponible ahora mismo. Inténtalo más tarde.' });
