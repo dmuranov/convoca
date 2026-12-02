@@ -151,7 +151,17 @@ const grantPath = (g) => `/subvenciones/${(g.plain_title || g.title || '')
 // Grant text is third-party (BDNS + model output) and the grid is built with innerHTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TYPES = { Ayuntamiento: 'Ayuntamientos', Junta_Vecinal: 'Juntas vecinales', Asociacion: 'Asociaciones', Club_Deportivo: 'Clubes', AMPA: 'AMPAs', Otro: 'Otras' };
+// Mirrors APPLICANT_LABELS in src/applicants.js (keep in step: an unknown code shows raw, e.g. "Centro_Educativo").
+const TYPES = { Ayuntamiento: 'Ayuntamientos', Junta_Vecinal: 'Juntas vecinales', Asociacion: 'Asociaciones', Club_Deportivo: 'Clubes deportivos', AMPA: 'AMPAs', Otro: 'Otras entidades',
+  Particular: 'Particulares', Familia: 'Familias', Estudiante: 'Estudiantes', Joven: 'Jóvenes', Persona_Mayor: 'Personas mayores',
+  Persona_Discapacidad: 'Personas con discapacidad', Desempleado: 'Personas desempleadas', Autonomo: 'Autónomos', Pyme: 'Pymes',
+  Gran_Empresa: 'Grandes empresas', Agricultor: 'Agricultores y ganaderos', Cooperativa: 'Cooperativas',
+  Entidad_Sin_Animo_Lucro: 'Fundaciones y entidades sin ánimo de lucro', Investigador: 'Investigadores',
+  Universidad: 'Universidades y centros de investigación', Centro_Educativo: 'Colegios e institutos' };
+const typeLabel = (t) => TYPES[t] || String(t).replace(/_/g, ' ');
+// A national call whose scope text names a few places is naming where it happens (a camp, a
+// residence), not who may apply - shown as "Toda España" plus "Dónde se hace".
+const GENERIC_NATIONAL = /^(españa|nacional|ámbito estatal|estatal)\b/i;
 let ALL = [], chatMatch = null, activeCat = null, place = null;   // place = {name, province, ccaa}
 const NATIONWIDE = 'Toda España';   // mirrors src/ingest/regions.js
 
@@ -195,7 +205,14 @@ function render() {
     const badge = d != null
       ? `<span class="badge-days ${d <= 10 ? 'soon' : ''}"${estTitle}>${d < 0 ? 'plazo terminado' : d === 0 ? 'último día' : d === 1 ? 'queda 1 día' : `quedan ${d} días`}${est}</span>`
       : (g.is_rolling ? '<span class="badge-days">plazo continuo</span>' : '<span class="badge-days soon">plazo por confirmar</span>');
-    const types = JSON.parse(g.entity_types || '[]').map(t => TYPES[t] || t).join(', ');
+    const types = JSON.parse(g.entity_types || '[]').map(typeLabel).join(', ');
+    const nationalVenue = g.region === NATIONWIDE && g.territory_scope && !GENERIC_NATIONAL.test(g.territory_scope.trim());
+    const fact = (k, v) => `<span class="chip"><span class="k">${k}</span>${String(v).length > 40
+      // Long values (lists of towns, legal wording) fold to one line so every card keeps its shape.
+      ? `<details class="v fold"><summary title="Ver todo">${esc(v)}</summary></details>`
+      : `<span class="v">${esc(v)}</span>`}</span>`;
+    const scope = nationalVenue ? fact('Ámbito', 'Toda España') + fact('Dónde se hace', g.territory_scope)
+      : g.territory_scope ? fact('Ámbito', g.territory_scope) : '';
     let funds = JSON.parse(g.funds_what || '[]').slice(0, 2).join(', ');
     if (funds.length > 48) funds = funds.slice(0, 48) + '…';
     const amount = real(g.amount_max) ? 'hasta ' + eur(g.amount_max) : real(g.budget_total) ? 'bolsa de ' + eur(g.budget_total)
@@ -247,10 +264,7 @@ function render() {
       <p class="desc">${esc(g.ai_summary || '')}</p>
       <div class="facts">
         <span class="chip"><span class="k">Cuantía</span><span class="v">${amount}</span></span>
-        ${g.territory_scope ? `<span class="chip"><span class="k">Ámbito</span>${String(g.territory_scope).length > 40
-          // Long scopes (lists of towns, legal wording) fold to one line so every card keeps its shape.
-          ? `<details class="v fold"><summary title="Ver todo">${esc(g.territory_scope)}</summary></details>`
-          : `<span class="v">${esc(g.territory_scope)}</span>`}</span>` : ''}
+        ${scope}
         ${types ? `<span class="chip"><span class="k">Pueden pedirla</span><span class="v">${esc(types)}</span></span>` : ''}
       </div>
       ${g.category || funds ? `<div class="tags">${g.category ? `<span class="tag">${esc(g.category)}</span>` : ''}${funds ? `<span class="tag">${esc(funds)}</span>` : ''}</div>` : ''}
