@@ -331,6 +331,12 @@ publicRouter.post('/api/chat', async (req, res) => {
   // the candidates after the search, keeping only real matches - src/chatAI.js.
   const found = await understandAndSearch(message, past, {
     place: resolvePlace(rawPlace), section: section === 'negocios' ? 'negocios' : null });
+  // Where? asked straight back - no search, no second AI call.
+  if (found.askPlace) {
+    return res.json({ askPlace: true, total: 0, matches: [], place: null, remaining: Math.max(0, DAILY_CAP - used),
+      reply: '¿De qué pueblo eres? Depende mucho del sitio: cada comunidad, diputación y ayuntamiento tiene sus ayudas. '
+        + 'Escríbeme el nombre del pueblo (vale también una pedanía, por ejemplo «Villotilla») y te busco lo que hay para eso.' });
+  }
   const place = found.place;
   const shown = found.grants.slice(0, CHAT_SHOW);
   const listing = formatForChat(shown);

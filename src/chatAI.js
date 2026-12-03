@@ -18,8 +18,9 @@ const CHECK_MAX = 40;   // candidates the check reads
 
 const UNDERSTAND_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity'],
+  required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity', 'needs_place'],
   properties: {
+    needs_place: { type: 'boolean', description: 'true si la respuesta depende del lugar y en toda la conversación no se ha dicho cuál: habla de "mi pueblo", "nuestro ayuntamiento", "aquí", las calles, el centro cultural o la asociación de su pueblo, una obra municipal... false si nombra el lugar o si la ayuda no depende del sitio (becas de doctorado, ayudas estatales para todos).' },
     activity: { type: 'string', description: 'Qué quiere hacer exactamente quien pregunta, y de qué tipo es: p. ej. "cultivar y vender microgreens: producción agrícola primaria", "abrir un bar: hostelería", "comprar un ordenador para estudiar". Vacío si no se sabe.' },
     municipality: { type: 'string', description: 'Municipio o pueblo que el usuario nombra como su lugar, tal como se escribe en español. Vacío si no nombra ninguno: "mi pueblo", "las calles", "el campo", "la plaza" o "el tejado" NO son lugares aunque exista un municipio con ese nombre.' },
     province: { type: 'string', description: 'Provincia, si la nombra o se deduce sin duda del municipio. Vacío si no hay.' },
@@ -107,6 +108,10 @@ const summaryLine = (g, raw) => {
 
 // -> same shape as searchGrants(): { place, business, fallback, terms, total, grants, ai }
 export async function understandAndSearch(message, past = [], { place: pickedPlace = null, section = null } = {}) {
+  // The reply to "¿De qué pueblo eres?" is just a place ("Villotilla"): search the question it answers.
+  const lastBot = [...past].reverse().find(m => m.role === 'assistant');
+  const lastUser = [...past].reverse().find(m => m.role === 'user');
+  if (lastBot?.content.startsWith('¿De qué pueblo eres?') && lastUser) message = `${lastUser.content} (en ${message})`;
   let u = null;
   try {
     const convo = past.slice(-6).map(m => `${m.role === 'user' ? 'Usuario' : 'Asistente'}: ${m.content.slice(0, 400)}`).join('\n');
@@ -119,6 +124,12 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
   // a word for a town ("el campo").
   const place = (u && placeFromUnderstanding(u, message)) || pickedPlace || placeFromText(message)
     || [...past].reverse().filter(m => m.role === 'user').map(m => placeFromText(m.content)).find(Boolean) || null;
+  // "ayudas para cambiar la luz de las calles de mi pueblo" with no place anywhere: ask where
+  // first instead of answering for all of Spain (which listed Bilbao, Getafe...).
+  const local = /\bmi (pueblo|municipio|ayuntamiento|localidad|barrio|aldea|pedan[ií]a|concello)\b|\bnuestro (pueblo|ayuntamiento|municipio)\b|\baqu[ií]\b/i.test(message);
+  if (!place && ((u && u.needs_place) || (!u && local))) {
+    return { place: null, askPlace: true, total: 0, grants: [], terms: [], ai: !!u };
+  }
   if (!u) return { ...searchGrants(message, { place, section }), ai: false };
 
   const groups = (u.topic_groups || []).filter(g => Array.isArray(g) && g.length);

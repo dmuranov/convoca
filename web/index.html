@@ -505,6 +505,12 @@ document.getElementById('chat-filter-clear')?.addEventListener('click', () => se
 // Called after each assistant reply: filter the list, and give the reply a link to it.
 function applyChatResult(j, bubble) {
   if (!j || !Array.isArray(j.matches)) return;
+  if (j.askPlace) {   // the assistant asked "¿de qué pueblo eres?": the answer goes in the same box
+    const input = document.getElementById('chat-input');
+    input.placeholder = 'Escribe tu pueblo, por ejemplo: Villotilla';
+    input.focus();
+    return;
+  }
   // The place the assistant understood ("…en Villotilla") becomes the visitor's place, so the
   // list and the next question use it too.
   if (j.place?.ccaa && (j.place.label !== (place?.label || place?.name) || !('gals' in (place || {})))) {
