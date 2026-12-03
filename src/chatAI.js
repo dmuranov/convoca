@@ -11,7 +11,7 @@
 // Any AI step that fails falls back to the plain keyword search, so the chat never breaks.
 import { anthropic, MODEL } from './llm.js';
 import { db } from './db.js';
-import { searchGrants, placeFromText } from './chatSearch.js';
+import { searchGrants, placeFromText, ambiguousPlaceWord } from './chatSearch.js';
 import { eligibilityForChat } from './grantSeo.js';
 
 const CHECK_MAX = 40;   // candidates the check reads
@@ -21,7 +21,7 @@ const UNDERSTAND_SCHEMA = {
   required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity'],
   properties: {
     activity: { type: 'string', description: 'Qué quiere hacer exactamente quien pregunta, y de qué tipo es: p. ej. "cultivar y vender microgreens: producción agrícola primaria", "abrir un bar: hostelería", "comprar un ordenador para estudiar". Vacío si no se sabe.' },
-    municipality: { type: 'string', description: 'Municipio que nombra o del que habla el usuario, tal como se escribe en español. Vacío si no hay.' },
+    municipality: { type: 'string', description: 'Municipio o pueblo que el usuario nombra como su lugar, tal como se escribe en español. Vacío si no nombra ninguno: "mi pueblo", "las calles", "el campo", "la plaza" o "el tejado" NO son lugares aunque exista un municipio con ese nombre.' },
     province: { type: 'string', description: 'Provincia, si la nombra o se deduce sin duda del municipio. Vacío si no hay.' },
     region: { type: 'string', description: 'Comunidad autónoma, si la nombra o se deduce sin duda. Vacío si no hay.' },
     topic_groups: {
@@ -66,7 +66,8 @@ async function askJson(system, content, schema, maxTokens = 800) {
 }
 
 // The understood place, resolved against our own dictionaries (never trusted as free text).
-function placeFromUnderstanding(u) {
+function placeFromUnderstanding(u, message) {
+  if (u.municipality && ambiguousPlaceWord(u.municipality, message)) return null;   // "luz en calles"
   if (u.municipality) {
     const p = placeFromText(`en ${u.municipality}${u.province ? ` ${u.province}` : ''}`);
     if (p?.name) return p;
@@ -116,7 +117,7 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
   // A place named in the question ("¿y en Soria?") beats the one saved in the picker; the
   // model's reading of the question is trusted before the plain-text scan, which can mistake
   // a word for a town ("el campo").
-  const place = (u && placeFromUnderstanding(u)) || pickedPlace || placeFromText(message)
+  const place = (u && placeFromUnderstanding(u, message)) || pickedPlace || placeFromText(message)
     || [...past].reverse().filter(m => m.role === 'user').map(m => placeFromText(m.content)).find(Boolean) || null;
   if (!u) return { ...searchGrants(message, { place, section }), ai: false };
 

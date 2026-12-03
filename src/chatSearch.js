@@ -46,9 +46,25 @@ for (const [a, c] of Object.entries({ 'comunidad valenciana': 'Comunitat Valenci
   'castilla y leon': 'Castilla y León', 'islas canarias': 'Canarias', 'comunidad de madrid': 'Comunidad de Madrid',
   'region de murcia': 'Región de Murcia', andalucia: 'Andalucía', aragon: 'Aragón', 'principado de asturias': 'Asturias' })) addCcaa(a, c);
 
+// Everyday words that are also a town or pedanía ("luz en calles" is not Calles, Valencia; "el
+// tejado" is not El Tejado, Salamanca). They count as a place only when written with a capital.
+const COMMON_WORD_PLACES = new Set(('calles campo torres torre fuentes fuente molinos huerta prado viñas vinas tejado tejados ' +
+  'naves cabañas cabanas paredes muro salinas encinas pinos robledo nogales almendros lomas hoyos hornos castillo pozos ' +
+  'cuevas camino manzanos vega llano centro plaza puente valle sierra monte iglesia granja escuela parque villa aldea ' +
+  'casas pueblo barrio carretera ermita palacio corrales mesas ribera cerro').split(' '));
+export function ambiguousPlaceWord(cand, message) {
+  const c = fold(cand).trim();
+  if (!COMMON_WORD_PLACES.has(c.replace(/^(el|la|los|las)\s+/, ''))) return false;
+  const first = c.replace(/^(el|la|los|las)\s+/, '').split(' ')[0];
+  const capital = String(message || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .split(/[^A-Za-zÑñ]+/).some(w => w.length > 1 && w.toLowerCase() === first && w[0] !== w[0].toLowerCase());
+  return !capital;
+}
+
 // A municipality, or else a pedanía (Villotilla -> its municipality Villaturde, labelled Villotilla),
 // as the place the rest of the search uses. A municipality wins when both exist.
-function townPlace(cand, province) {
+function townPlace(cand, province, message) {
+  if (ambiguousPlaceWord(cand, message)) return null;
   const muni = findMunicipio(cand);
   if (muni && (!province || muni.province === province)) return { ccaa: muni.ccaa, province: muni.province, name: muni.name, label: muni.name };
   const ped = findPedania(cand, province);
@@ -73,7 +89,7 @@ export function placeFromText(message) {
     for (let n = Math.min(4, ws.length); n >= 1; n--) {
       const cand = ws.slice(0, n).join(' ');
       if (cand.length < 4 || PROVINCE_ALIASES.has(cand) || CCAA_ALIASES.has(cand)) continue;
-      const town = townPlace(cand, prov?.[1]);
+      const town = townPlace(cand, prov?.[1], message);
       if (town) return town;
     }
   }
@@ -84,7 +100,7 @@ export function placeFromText(message) {
   for (let n = Math.min(3, tail.length); n >= 1; n--) {
     const cand = tail.slice(-n).join(' ');
     if (cand.length < 5 || NOT_PLACES.has(cand) || STOP.has(cand) || PROVINCE_ALIASES.has(cand) || CCAA_ALIASES.has(cand)) continue;
-    const town = townPlace(cand, prov?.[1]);
+    const town = townPlace(cand, prov?.[1], message);
     if (town) return town;
   }
   if (prov) {
