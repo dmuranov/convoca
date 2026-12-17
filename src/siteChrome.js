@@ -86,6 +86,18 @@ export function hubNav({ ccaaName = null, provinceName = null, categoryName = nu
   return groups.length ? `<nav class="hub-nav" aria-label="Otras páginas de subvenciones">${groups.join('')}</nav>` : '';
 }
 
+// What the site is and is not, in every footer (static pages get it where they have
+// <!--disclaimer-->). 2026-12-17, owner's request.
+export function footerDisclaimer() {
+  return `<p class="disclaimer"><strong>Aviso:</strong> Plazo Abierto es un servicio informativo independiente,
+    sin relación con ninguna administración pública. Solo recogemos y explicamos lo que ya está publicado en canales
+    oficiales (Base de Datos Nacional de Subvenciones, Plataforma de Contratación del Sector Público y boletines oficiales).
+    Los resúmenes se generan de forma automática y pueden contener errores u omisiones. No somos la fuente oficial
+    ni tramitamos solicitudes: la única información válida es la de la convocatoria oficial, que enlazamos siempre.
+    Comprueba en ella cuantías, plazos y requisitos antes de solicitar. Plazo Abierto no se hace responsable de las
+    decisiones tomadas a partir de esta información.</p>`;
+}
+
 // The link columns of the footer. The static pages (web/*.html) get these too: server.js puts
 // them where each page has <!--footer-links-->.
 export function footerLinks() {
@@ -115,6 +127,7 @@ export function siteFooter() {
     <p>Los datos proceden de la <a href="https://www.infosubvenciones.es">Base de Datos Nacional de Subvenciones</a>
     y de la <a href="https://contrataciondelestado.es">Plataforma de Contratación del Sector Público</a>.
     Confirma siempre cuantías, plazos y requisitos en la convocatoria oficial.</p>
+    ${footerDisclaimer()}
     <p>© ${new Date().getFullYear()} Plazo Abierto · <a href="mailto:hola@plazoabierto.es">hola@plazoabierto.es</a></p>
   </div>
 </footer>`;
