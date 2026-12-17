@@ -44,6 +44,21 @@ export function findMunicipio(name) {
   return null;
 }
 
+// Pedanía by name -> { label, parent } (parent = its municipality). Names shared by several
+// pedanías resolve only when `province` picks exactly one, never to a guess.
+const PED_BY_NAME = new Map();
+for (const p of PEDANIAS) {
+  const parent = findMunicipio(p.municipio);
+  if (!parent) continue;
+  const key = fold(p.name);
+  PED_BY_NAME.set(key, [...(PED_BY_NAME.get(key) || []), { label: p.name, parent }]);
+}
+export function findPedania(name, province = null) {
+  const hits = PED_BY_NAME.get(fold(name)) || [];
+  const pick = province ? hits.filter(h => h.parent.province === province) : hits;
+  return pick.length === 1 ? pick[0] : null;
+}
+
 // BDNS names a local organism as "<TOWN> — AYUNTAMIENTO DE <TOWN>", so nivel2 is the
 // municipality. Only ayuntamientos are municipality-scoped: a diputación's grants are
 // open to the whole province, so those must NOT be pinned to one town.

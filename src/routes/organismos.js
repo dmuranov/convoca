@@ -1,8 +1,8 @@
 // /organismos/ (index by comunidad), /organismos/<slug>/ (one body's grants and tenders) and
 // /sitemap-organismos.xml. Data and the opening text: src/organismos.js.
 import { Router } from 'express';
-import { BASE_URL, esc, eur, slugify, licitacionPath, daysLeft, daysLabel, PROVINCE_CCAA } from '../seoUtils.js';
-import { amountLabel } from '../grantSeo.js';
+import { BASE_URL, esc, eur, slugify, licitacionPath, grantPath, daysLeft, daysLabel, PROVINCE_CCAA } from '../seoUtils.js';
+import { amountLabel, isGrantKept } from '../grantSeo.js';
 import { NATIONWIDE } from '../ingest/regions.js';
 import { pageShell, grantListItem, liveHubs, ESTATALES_PATH } from '../siteChrome.js';
 import { organisms, organismContent, organismIntro, monthYear, ofOrg } from '../organismos.js';
@@ -13,11 +13,15 @@ const tenderAmount = (l) => l.presupuesto_base ? eur(l.presupuesto_base) : l.val
 const tenderWhen = (l) => { const d = daysLeft(l.fecha_limite); return d != null ? daysLabel(d) : 'plazo por confirmar'; };
 const openTenderLine = (l) => `<li><a href="${esc(licitacionPath(l))}">${esc(l.titulo)}</a>
   <span class="muted">— ${esc([tenderWhen(l), tenderAmount(l), l.tipo_contrato].filter(Boolean).join(' · '))}</span></li>`;
-// Past calls have no page of their own any more (410): their name and date, as text.
+// Past tenders have no page of their own any more (410): their name and date, as text.
 const pastTenderLine = (l) => `<li>${esc(l.titulo)}
   <span class="muted">— ${esc([l.fecha_limite ? `plazo hasta ${monthYear(l.fecha_limite)}` : null, tenderAmount(l), l.tipo_contrato].filter(Boolean).join(' · '))}</span></li>`;
-const pastGrantLine = (g) => `<li>${esc(g.plain_title || g.title)}
+// A closed grant keeps its page for a year (isGrantKept, src/grantSeo.js): linked while it does.
+const pastGrantLine = (g) => {
+  const name = esc(g.plain_title || g.title);
+  return `<li>${g.published === 1 && isGrantKept(g) ? `<a href="${esc(grantPath(g))}">${name}</a>` : name}
   <span class="muted">— ${esc([monthYear(g.open_date || g.created_at), amountLabel(g)].filter(Boolean).join(' · '))}</span></li>`;
+};
 
 function heading(o, c) {
   const g = c.openGrants.length + c.pastGrants.length, t = c.openTenders.length + c.pastTenders.length;

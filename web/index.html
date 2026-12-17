@@ -5,20 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plazo Abierto — ayudas y subvenciones para pueblos, asociaciones, autónomos y negocios rurales</title>
 <link rel="canonical" href="https://plazoabierto.es/">
+<meta name="google-site-verification" content="LAZuTKgxWzBYJnzGKBkWGRBxfDghRyrvAXDzP8432Xc" />
 <meta name="description" content="Plazo Abierto — ayudas y subvenciones para pueblos, asociaciones, autónomos y negocios rurales, y el grupo LEADER de tu comarca, en toda España. En tu idioma, con la fecha clara.">
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/alertas.css">
 <script src="/alertas.js" defer></script>
-<!-- Microsoft Clarity — public pages only; never on /panel or /operator, whose
-     session replays would capture municipal and personal data. -->
-<script type="text/javascript">
-    (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "y5s3t0x5yi");
-</script>
 </head>
 <body>
 <header class="site">
@@ -41,12 +33,30 @@
     <br>
     <span class="pill">En tu idioma, con la fecha clara</span>
     <h1>Que tu pueblo no pierda ni una subvención</h1>
-    <p class="sub">Ayudas y subvenciones para pueblos, asociaciones, entidades locales y negocios rurales.
-    Vigilamos a diario las convocatorias públicas y las traducimos a tres líneas claras:
+    <p class="sub">Cuéntanos qué necesitas, con tus palabras, y te decimos qué ayudas abiertas te sirven:
     qué paga, cuánto y hasta cuándo.</p>
-    <a class="btn" href="#asistente">Pregunta con tus palabras</a>
-    <a class="btn ghost" href="#abiertas" style="margin-left:.5rem">Ver convocatorias abiertas</a>
-    <p class="muted" style="margin-top:.8rem">¿Tienes o quieres abrir un negocio en un pueblo? Mira las <a href="/negocios">ayudas para negocios y el grupo LEADER de tu comarca</a>.</p>
+
+    <!-- The assistant is the main way in: one question replaces scrolling the whole list. -->
+    <div class="ask" id="asistente">
+      <form id="chat-form" class="ask-form">
+        <label for="chat-input" class="visually-hidden">¿Qué necesitas?</label>
+        <textarea id="chat-input" rows="2" maxlength="1000" autocomplete="off"
+          placeholder="Por ejemplo: acabamos de crear un club de danzas tradicionales en Villotilla"></textarea>
+        <button class="btn" type="submit">Buscar ayudas</button>
+      </form>
+      <div class="ask-examples" id="ask-examples">
+        <span class="muted">Prueba:</span>
+        <button type="button">Ayudas para Villotilla (Palencia)</button>
+        <button type="button">Acabamos de crear un club de danzas tradicionales</button>
+        <button type="button">Hay que arreglar el tejado del centro cultural</button>
+        <button type="button">Soy agricultor y quiero modernizar la explotación</button>
+        <button type="button">Quiero abrir un bar en el pueblo</button>
+      </div>
+      <div id="chat-log" aria-live="polite"></div>
+    </div>
+
+    <p class="muted" style="margin-top:1rem"><a href="#abiertas">Ver todas las convocatorias abiertas</a> ·
+    ¿Negocio en un pueblo? <a href="/negocios">Ayudas para negocios y tu grupo LEADER</a></p>
 
     <div class="stats">
       <div class="stat"><div class="n" id="st-open">—</div><div class="l">convocatorias abiertas ahora</div></div>
@@ -82,19 +92,6 @@
     <p class="muted" id="empty" hidden style="text-align:center">
       Ahora mismo no hay convocatorias publicadas en el índice. Pregunta al asistente o
     escríbenos y te avisamos en cuanto salga algo.</p>
-  </section>
-
-  <section class="card" id="asistente" style="margin-top:2.5rem">
-    <h2>Pregunta al asistente</h2>
-    <p class="muted">Cuéntalo como lo dirías en el bar — por ejemplo:
-    <em>«necesitamos arreglar el tejado del centro cultural»</em> — y te decimos si hay ayuda para eso.</p>
-    <div id="chat">
-      <div id="chat-log"></div>
-      <form id="chat-form">
-        <input id="chat-input" maxlength="1000" placeholder="Escribe tu pregunta…" autocomplete="off">
-        <button class="btn" type="submit">Enviar</button>
-      </form>
-    </div>
   </section>
 
   <section class="grid2" style="margin-top:2rem">
@@ -159,7 +156,17 @@ const grantPath = (g) => `/subvenciones/${(g.plain_title || g.title || '')
 // Grant text is third-party (BDNS + model output) and the grid is built with innerHTML.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TYPES = { Ayuntamiento: 'Ayuntamientos', Junta_Vecinal: 'Juntas vecinales', Asociacion: 'Asociaciones', Club_Deportivo: 'Clubes', AMPA: 'AMPAs', Otro: 'Otras' };
+// Mirrors APPLICANT_LABELS in src/applicants.js (keep in step: an unknown code shows raw, e.g. "Centro_Educativo").
+const TYPES = { Ayuntamiento: 'Ayuntamientos', Junta_Vecinal: 'Juntas vecinales', Asociacion: 'Asociaciones', Club_Deportivo: 'Clubes deportivos', AMPA: 'AMPAs', Otro: 'Otras entidades',
+  Particular: 'Particulares', Familia: 'Familias', Estudiante: 'Estudiantes', Joven: 'Jóvenes', Persona_Mayor: 'Personas mayores',
+  Persona_Discapacidad: 'Personas con discapacidad', Desempleado: 'Personas desempleadas', Autonomo: 'Autónomos', Pyme: 'Pymes',
+  Gran_Empresa: 'Grandes empresas', Agricultor: 'Agricultores y ganaderos', Cooperativa: 'Cooperativas',
+  Entidad_Sin_Animo_Lucro: 'Fundaciones y entidades sin ánimo de lucro', Investigador: 'Investigadores',
+  Universidad: 'Universidades y centros de investigación', Centro_Educativo: 'Colegios e institutos' };
+const typeLabel = (t) => TYPES[t] || String(t).replace(/_/g, ' ');
+// A national call whose scope text names a few places is naming where it happens (a camp, a
+// residence), not who may apply - shown as "Toda España" plus "Dónde se hace".
+const GENERIC_NATIONAL = /^(españa|nacional|ámbito estatal|estatal)\b/i;
 let ALL = [], chatMatch = null, activeCat = null, place = null;   // place = {name, province, ccaa}
 const NATIONWIDE = 'Toda España';   // mirrors src/ingest/regions.js
 
@@ -187,6 +194,8 @@ function render() {
         if (g.region === NATIONWIDE) return true;
         if (g.region !== place.ccaa) return false;
         if (g.province && g.province !== place.province) return false;
+        // Another comarca's LEADER call (Segovia Sur, Cerrato...) is not for this town.
+        if (g.gal && Array.isArray(place.gals) && !g.gal.some(id => place.gals.includes(id))) return false;
         // Town-only money: needs an exact municipality match, so a visitor who only
         // named their province never sees it.
         if (g.municipality) return g.municipality === place.name;
@@ -203,7 +212,14 @@ function render() {
     const badge = d != null
       ? `<span class="badge-days ${d <= 10 ? 'soon' : ''}"${estTitle}>${d < 0 ? 'plazo terminado' : d === 0 ? 'último día' : d === 1 ? 'queda 1 día' : `quedan ${d} días`}${est}</span>`
       : (g.is_rolling ? '<span class="badge-days">plazo continuo</span>' : '<span class="badge-days soon">plazo por confirmar</span>');
-    const types = JSON.parse(g.entity_types || '[]').map(t => TYPES[t] || t).join(', ');
+    const types = JSON.parse(g.entity_types || '[]').map(typeLabel).join(', ');
+    const nationalVenue = g.region === NATIONWIDE && g.territory_scope && !GENERIC_NATIONAL.test(g.territory_scope.trim());
+    const fact = (k, v) => `<span class="chip"><span class="k">${k}</span>${String(v).length > 40
+      // Long values (lists of towns, legal wording) fold to one line so every card keeps its shape.
+      ? `<details class="v fold"><summary title="Ver todo">${esc(v)}</summary></details>`
+      : `<span class="v">${esc(v)}</span>`}</span>`;
+    const scope = nationalVenue ? fact('Ámbito', 'Toda España') + fact('Dónde se hace', g.territory_scope)
+      : g.territory_scope ? fact('Ámbito', g.territory_scope) : '';
     let funds = JSON.parse(g.funds_what || '[]').slice(0, 2).join(', ');
     if (funds.length > 48) funds = funds.slice(0, 48) + '…';
     const amount = real(g.amount_max) ? 'hasta ' + eur(g.amount_max) : real(g.budget_total) ? 'bolsa de ' + eur(g.budget_total)
@@ -255,7 +271,7 @@ function render() {
       <p class="desc">${esc(g.ai_summary || '')}</p>
       <div class="facts">
         <span class="chip"><span class="k">Cuantía</span><span class="v">${amount}</span></span>
-        ${g.territory_scope ? `<span class="chip"><span class="k">Ámbito</span><span class="v">${esc(g.territory_scope)}</span></span>` : ''}
+        ${scope}
         ${types ? `<span class="chip"><span class="k">Pueden pedirla</span><span class="v">${esc(types)}</span></span>` : ''}
       </div>
       ${g.category || funds ? `<div class="tags">${g.category ? `<span class="tag">${esc(g.category)}</span>` : ''}${funds ? `<span class="tag">${esc(funds)}</span>` : ''}</div>` : ''}
@@ -276,6 +292,7 @@ const placeClear = document.getElementById('place-clear');
 
 function setPlace(p, { silent = false } = {}) {
   place = p;
+  placeSeq++; clearTimeout(placeTimer);   // a lookup still in flight must not override this pick
   if (!silent) { chatMatch = null; const n = document.getElementById('chat-filter-note'); if (n) n.hidden = true; }
   // `label` is the place they typed (maybe a pedanía); `name` is the municipality it
   // resolves to, which is what matches ayuntamiento-level grants.
@@ -290,14 +307,41 @@ function setPlace(p, { silent = false } = {}) {
 }
 
 let placeTimer, placeSeq = 0;
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+async function lookupPlace(q) {
+  return (await (await fetch('/api/municipios?q=' + encodeURIComponent(q))).json()).matches || [];
+}
+// Typing a name and pressing Enter (or leaving the box) must apply it too: before, only a
+// click on the dropdown did, so "Villotilla" sat in the box while the list still showed
+// all of Spain.
+async function commitTyped({ onlyExact = false } = {}) {
+  const q = placeInput.value.trim();
+  if (!q) { if (place) setPlace(null); return; }
+  if (place && fold(q) === fold(place.label || place.name)) { placeMenu.hidden = true; return; }
+  if (q.length < 2) return;
+  clearTimeout(placeTimer);
+  const seq = ++placeSeq;
+  let matches = [];
+  try { matches = await lookupPlace(q); } catch { return; }
+  if (seq !== placeSeq) return;
+  const exact = matches.find(m => fold(m.label) === fold(q));
+  const pick = exact || (onlyExact ? (matches.length === 1 ? matches[0] : null) : matches[0]);
+  if (pick) setPlace(pick);
+}
+placeInput.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') { ev.preventDefault(); commitTyped(); }
+  if (ev.key === 'Escape') placeMenu.hidden = true;
+});
+placeInput.addEventListener('change', () => commitTyped({ onlyExact: true }));
 placeInput.addEventListener('input', () => {
   clearTimeout(placeTimer);
   const q = placeInput.value.trim();
+  if (!q && place) { setPlace(null); return; }   // the search box's ✕ clears the place
   if (q.length < 2) { placeMenu.hidden = true; return; }
   placeTimer = setTimeout(async () => {
     const seq = ++placeSeq;
     try {
-      const r = await (await fetch('/api/municipios?q=' + encodeURIComponent(q))).json();
+      const r = { matches: await lookupPlace(q) };
       if (seq !== placeSeq) return;                 // a later keystroke already won
       if (!r.matches.length) {
         placeMenu.innerHTML = '<div class="place-empty">No lo encontramos. '
@@ -358,6 +402,14 @@ document.getElementById('grid').addEventListener('click', (ev) => {
       if (saved?.ccaa) setPlace(saved, { silent: true });
     } catch { /* private mode / blocked storage: just show everything */ }
     render();
+    // A place saved before LEADER groups were known: look it up again once to learn them.
+    if (place?.name && !('gals' in place)) {
+      try {
+        const r = await (await fetch('/api/municipios?q=' + encodeURIComponent(place.label || place.name))).json();
+        const same = (r.matches || []).find(m => m.name === place.name && m.label === (place.label || place.name));
+        if (same) { setPlace({ ...place, gals: same.gals }, { silent: true }); render(); }
+      } catch { /* keep the old filter */ }
+    }
   } catch { document.getElementById('empty').hidden = false; }
 })();
 
@@ -370,7 +422,15 @@ function add(role, text) {
   log.appendChild(d);
   log.scrollTop = log.scrollHeight;
 }
-add('bot', 'Hola 👋 Soy el asistente de Plazo Abierto. Cuéntame qué necesita tu pueblo o tu asociación y te digo si hay ayudas abiertas.');
+// Enter sends (Shift+Enter for a new line); an example button asks its own question.
+document.getElementById('chat-input').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); document.getElementById('chat-form').requestSubmit(); }
+});
+document.getElementById('ask-examples').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.getElementById('chat-input').value = b.textContent.trim();
+  document.getElementById('chat-form').requestSubmit();
+});
 document.getElementById('contact-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const form = ev.target;
@@ -406,6 +466,7 @@ document.getElementById('chat-form').addEventListener('submit', async (ev) => {
   const message = input.value.trim();
   if (!message) return;
   input.value = '';
+  document.getElementById('ask-examples').hidden = true;   // after the first question they are noise
   add('user', message);
   history.push({ role: 'user', content: message });
   add('bot', '…');
@@ -444,12 +505,35 @@ document.getElementById('chat-filter-clear')?.addEventListener('click', () => se
 // Called after each assistant reply: filter the list, and give the reply a link to it.
 function applyChatResult(j, bubble) {
   if (!j || !Array.isArray(j.matches)) return;
+  if (j.askPlace) {   // the assistant asked "¿de qué pueblo eres?": the answer goes in the same box
+    const input = document.getElementById('chat-input');
+    input.placeholder = 'Escribe tu pueblo, por ejemplo: Villotilla';
+    input.focus();
+    return;
+  }
+  // The place the assistant understood ("…en Villotilla") becomes the visitor's place, so the
+  // list and the next question use it too.
+  if (j.place?.ccaa && (j.place.label !== (place?.label || place?.name) || !('gals' in (place || {})))) {
+    setPlace({ ...j.place, type: 'chat' }, { silent: true });
+    if (!(j.total > 0)) render();
+  }
+  if (!(j.total > 0)) {
+    // Nothing fits: the list below is the unfiltered area list - say so, or it reads as the answer.
+    setChatMatch(null);
+    const note = document.getElementById('chat-filter-note');
+    document.getElementById('chat-filter-text').textContent = place
+      ? `El asistente no ha encontrado ninguna que encaje. Debajo tienes todas las abiertas para ${place.label || place.name}, sin filtrar por tema.`
+      : 'El asistente no ha encontrado ninguna que encaje. Debajo tienes todas las abiertas, sin filtrar.';
+    document.getElementById('chat-filter-clear').hidden = true;
+    note.hidden = false;
+  }
   if (j.total > 0) {
+    document.getElementById('chat-filter-clear').hidden = false;
     setChatMatch(j.matches, j.total, j.place?.label);
     const a = document.createElement('a');
     a.href = '#abiertas';
     a.className = 'chat-list-link';
-    a.textContent = `Ver las ${j.total} en la lista ↑`;
+    a.textContent = j.total === 1 ? 'Ver la ayuda ↓' : `Ver las ${j.total} ayudas ↓`;
     bubble.appendChild(document.createElement('br'));
     bubble.appendChild(a);
   }

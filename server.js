@@ -49,6 +49,12 @@ app.use((req, res, next) => {
   }
   next();
 });
+// Tender and organismo pages stay open for visitors but are not offered to search engines
+// (2026-12-17, see isGrantIndexable in src/grantSeo.js): only open grants and hubs are.
+app.use((req, res, next) => {
+  if (/^\/(licitaciones|organismos)(\/|$)/.test(req.path)) res.set('X-Robots-Tag', 'noindex, follow');
+  next();
+});
 app.use(express.json({ limit: '64kb' }));
 
 seedOperator();

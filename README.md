@@ -192,9 +192,10 @@ implements is worse than no line.
 - `data/holidays.json` must be re-verified against the BOE/BOCYL calendars each December.
 - Enrichment is re-runnable: it replaces the grant's `grant_eligibility` row rather than inserting,
   otherwise every LEFT JOIN behind the public list duplicates the grant.
-- Microsoft Clarity (`y5s3t0x5yi`) loads on `index.html` and `registro.html` only. Keep it off
-  `login.html`, `panel/` and `operator/` — those session replays would capture municipal and
-  personal data.
+- No cookie-based analytics. Microsoft Clarity was removed on 2026-11-27: it set analytics
+  cookies and recorded sessions with no consent banner, while /privacidad says the site uses
+  no analytics cookies. Visits are counted with Cloudflare Web Analytics (no cookies, no IP).
+  Adding any cookie-setting tracker needs a consent banner and a privacy-page update first.
 
 ## Dev
 

@@ -70,6 +70,47 @@ export function galLookup(place, data = GAL) {
   return { kind: 'found', gals, official, period: official ? (gals[0]?.period || data.period || '2023-2027') : '2014-2020' };
 }
 
+// ---- which LEADER group published a grant, and is it the visitor's? -------------------------
+// A LEADER call is only for its own comarca, but BDNS files it under the whole province or
+// comunidad, so Villotilla saw calls from Segovia Sur, Cerrato and Montaña Palentina. The
+// publisher's name ("ADRI PÁRAMOS Y VALLES - ASOCIACIÓN PARA EL DESARROLLO...") is matched to
+// a group in gal.json by its distinctive words. No match or a tie -> null, and the grant stays
+// visible as before: hiding is only done when we are sure it is another group's.
+const GAL_PUBLISHER = /DESARROLLO RURAL|DESARROLLO (LOCAL|COMARCAL|END[OÓ]GENO|INTEGRAL)|ACCI[OÓ]N LOCAL|\bLEADER\b|\bADRI|\bGAL\b|\bGDR\b|\bCEDER\b|AGRUPACI[OÓ]N COMARCAL/i;
+const ADMINISTRATION = /AYUNTAMIENTO|DIPUTACI|CONSEJER|MINISTERIO|CONCELLO|AJUNTAMENT|DEPARTAMENTO|GOBIERNO|JUNTA DE|CABILDO|CONSELL/i;
+const GENERIC_WORDS = new Set(('asociacion para el la las los de del desarrollo rural integral integrado endogeno comarca comarcas ' +
+  'comarcal grupo accion local intermunicipal agrupacion y en e d natural naturales zona adri centro fundacion ceder gal gdr leader ' +
+  'nordeste sur norte este oeste tierra tierras campo campos valle valles alto alta bajo baja economico colectivo territorio').split(' '));
+const galWords = (s) => fold(s).replace(/[^a-z0-9ñ]+/g, ' ').split(' ').filter(w => w.length > 2 && !GENERIC_WORDS.has(w));
+const GAL_WORDS = GAL ? Object.entries(GAL.gals).map(([id, g]) =>
+  ({ id, words: new Set(galWords(`${g.name} ${g.web || ''} ${(g.email || '').split('@')[1] || ''}`)) })) : [];
+const bodyCache = new Map();
+export function galIdsForBody(body) {
+  if (!GAL || !body || !GAL_PUBLISHER.test(body) || ADMINISTRATION.test(body)) return null;
+  if (bodyCache.has(body)) return bodyCache.get(body);
+  const ws = galWords(body);
+  let best = 0, ids = [];
+  for (const g of GAL_WORDS) {
+    const s = ws.filter(w => g.words.has(w)).length;
+    if (s > best) { best = s; ids = [g.id]; } else if (s === best && s > 0) ids.push(g.id);
+  }
+  const out = best > 0 && ids.length <= 3 ? ids : null;
+  bodyCache.set(body, out);
+  return out;
+}
+// The visitor's group ids, only when an official or national list names them for their town.
+export function galIdsForPlace(place) {
+  if (!GAL || !place?.name) return null;
+  const r = galLookup(place);
+  return r.kind === 'found' ? r.gals.map(g => g.id).filter(Boolean) : r.kind === 'no_gal' ? [] : null;
+}
+// True when the grant is clearly another comarca's LEADER call.
+export function isOtherGalGrant(g, place, placeIds = galIdsForPlace(place)) {
+  if (!placeIds) return false;
+  const ids = galIdsForBody(g.granting_body);
+  return !!ids && !ids.some(id => placeIds.includes(id));
+}
+
 export function galContext(place, data = GAL) {
   if (!data) return '';
   const r = galLookup(place, data);

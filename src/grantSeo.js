@@ -21,15 +21,30 @@ export function isEnriched(g) {
   } catch { return false; }
 }
 
-// A grant is on the site only while someone can still apply: not closed, and no deadline, a
-// rolling call, or the deadline today or later (in Spain) - the same rule as every list
-// (grantStillOpenSql, src/seoUtils.js). From the day after the deadline its page answers
-// 410 Gone, so search engines drop it, and it is in no list and no sitemap. The row stays in
-// the database: deleting it would make the daily poll take the call for a new one and enrich
-// it again.
+// Someone can still apply: not closed, and no deadline, a rolling call, or the deadline today
+// or later (in Spain) - the same rule as every list (grantStillOpenSql, src/seoUtils.js).
+// Lists, hubs, the home page and the assistant only ever show live grants.
 export const isGrantLive = (g, today = todayInSpain()) => g.status !== 'CLOSED'
   && (!g.deadline_date || !!g.is_rolling || String(g.deadline_date).slice(0, 10) >= today);
-// Indexed and in the sitemap: shown, and with our explanation.
+
+// A closed call keeps its page, marked closed, for KEEP_CLOSED_DAYS after its deadline
+// (2026-11-27). Until then every page answered 410 the day after its deadline: a grant page
+// lived 3-6 weeks, about as long as Google takes to decide on a page of a new domain, so the
+// site never built up pages that last (1,039 "crawled - currently not indexed"). Most calls
+// come back every year, and people search for them out of season ("ayuda nacimiento Gijón
+// 2026") - the page says it is closed, links the new edition when there is one, and offers
+// the open ones like it. Only calls that had a real application window (a deadline) and our
+// explanation: a direct award or a "closed" BDNS record with no date stays 410 - those were
+// what the 3 Oct 2026 drop was blamed on (nothing anyone could ever apply to). The row stays in
+// the database either way: deleting it would make the daily poll take the call for a new one.
+export const KEEP_CLOSED_DAYS = Number(process.env.KEEP_CLOSED_DAYS || 400);
+const daysSince = (date, today) => (Date.parse(today) - Date.parse(String(date).slice(0, 10))) / 86_400_000;
+export const isGrantKept = (g, today = todayInSpain()) => isGrantLive(g, today)
+  || (!!g.deadline_date && isEnriched(g) && daysSince(g.deadline_date, today) <= KEEP_CLOSED_DAYS);
+// Indexed and in the sitemap: open today, with our explanation. Closed calls keep their page
+// (isGrantKept) for visitors, as noindex (2026-12-17): with closed calls and tender/organismo
+// pages the sitemap had 6,625 URLs and Google kept 189; we offer it only the pages someone
+// can act on today (open grants + hubs, about 1,200) so it judges the site on those.
 export const isGrantIndexable = (g, today) => isGrantLive(g, today) && isEnriched(g);
 
 // BDNS writes 0.01 where a call has no money (honorary prizes): never a real amount.
@@ -160,9 +175,12 @@ export function officialName(g) {
 // With a programme name the title leads with it and the plain title follows: "Ayudas a la
 // emancipación joven 2026 — Ayudas para jóvenes que quieren independizarse en alquiler en
 // Zaragoza | Plazo Abierto". The page's own heading stays the plain title.
-export function grantSeoTitle(g) {
+// A closed call says so in its title ("(plazo cerrado)"): the October drop came from pages that
+// promised what they could not give.
+export function grantSeoTitle(g, today = todayInSpain()) {
   const year = (g.deadline_date || g.open_date || new Date().toISOString()).slice(0, 4);
-  const addYear = (s) => /\b20\d\d\b/.test(s) ? s : `${s} ${year}`;
+  const closed = isGrantLive(g, today) ? '' : ' (plazo cerrado)';
+  const addYear = (s) => (/\b20\d\d\b/.test(s) ? s : `${s} ${year}`) + closed;
   const name = officialName(g);
   if (name) return `${addYear(name)} — ${g.plain_title} | Plazo Abierto`;
   const head = g.plain_title || g.title || 'Convocatoria';
@@ -173,13 +191,15 @@ export function grantSeoTitle(g) {
   return `${withYear} — ${kind}${giver ? ` ${giver.de} ${giver.name}` : ''}${amount} | Plazo Abierto`;
 }
 
-export function grantSeoDescription(g) {
+export function grantSeoDescription(g, today = todayInSpain()) {
   const head = g.plain_title || g.title || 'Convocatoria';
   const name = officialName(g);
   const giver = grantGiver(g.granting_body);
   const kind = /^(premio|premios|concurso|certamen|beca|becas)\b/i.test(head) ? 'Convocatoria' : 'Subvención';
   const amount = realAmount(g.amount_max) ? `Hasta ${eur(g.amount_max)}.` : realAmount(g.budget_total) ? `${eur(g.budget_total)} en total.` : '';
-  const when = g.status !== 'OPEN' ? 'Plazo cerrado.' : g.deadline_date ? `Plazo hasta el ${g.deadline_date}.` : '';
+  const when = !isGrantLive(g, today)
+    ? (g.deadline_date ? `Plazo cerrado el ${String(g.deadline_date).slice(0, 10)}; ediciones nuevas y ayudas abiertas parecidas.` : 'Plazo cerrado.')
+    : g.deadline_date ? `Plazo hasta el ${g.deadline_date}.` : '';
   return `${kind}${giver ? ` ${giver.de} ${giver.name}` : ''}: ${head}.${name ? ` Nombre oficial: ${name}.` : ''} ${amount} ${when} Quién puede pedirla y cómo, en castellano llano.`
     .replace(/\s+/g, ' ').trim();
 }

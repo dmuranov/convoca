@@ -11,17 +11,18 @@
 // Any AI step that fails falls back to the plain keyword search, so the chat never breaks.
 import { anthropic, MODEL } from './llm.js';
 import { db } from './db.js';
-import { searchGrants, placeFromText } from './chatSearch.js';
+import { searchGrants, placeFromText, ambiguousPlaceWord } from './chatSearch.js';
 import { eligibilityForChat } from './grantSeo.js';
 
 const CHECK_MAX = 40;   // candidates the check reads
 
 const UNDERSTAND_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity'],
+  required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity', 'needs_place'],
   properties: {
+    needs_place: { type: 'boolean', description: 'true si la respuesta depende del lugar y en toda la conversación no se ha dicho cuál: habla de "mi pueblo", "nuestro ayuntamiento", "aquí", las calles, el centro cultural o la asociación de su pueblo, una obra municipal... false si nombra el lugar o si la ayuda no depende del sitio (becas de doctorado, ayudas estatales para todos).' },
     activity: { type: 'string', description: 'Qué quiere hacer exactamente quien pregunta, y de qué tipo es: p. ej. "cultivar y vender microgreens: producción agrícola primaria", "abrir un bar: hostelería", "comprar un ordenador para estudiar". Vacío si no se sabe.' },
-    municipality: { type: 'string', description: 'Municipio que nombra o del que habla el usuario, tal como se escribe en español. Vacío si no hay.' },
+    municipality: { type: 'string', description: 'Municipio o pueblo que el usuario nombra como su lugar, tal como se escribe en español. Vacío si no nombra ninguno: "mi pueblo", "las calles", "el campo", "la plaza" o "el tejado" NO son lugares aunque exista un municipio con ese nombre.' },
     province: { type: 'string', description: 'Provincia, si la nombra o se deduce sin duda del municipio. Vacío si no hay.' },
     region: { type: 'string', description: 'Comunidad autónoma, si la nombra o se deduce sin duda. Vacío si no hay.' },
     topic_groups: {
@@ -66,7 +67,8 @@ async function askJson(system, content, schema, maxTokens = 800) {
 }
 
 // The understood place, resolved against our own dictionaries (never trusted as free text).
-function placeFromUnderstanding(u) {
+function placeFromUnderstanding(u, message) {
+  if (u.municipality && ambiguousPlaceWord(u.municipality, message)) return null;   // "luz en calles"
   if (u.municipality) {
     const p = placeFromText(`en ${u.municipality}${u.province ? ` ${u.province}` : ''}`);
     if (p?.name) return p;
@@ -106,6 +108,10 @@ const summaryLine = (g, raw) => {
 
 // -> same shape as searchGrants(): { place, business, fallback, terms, total, grants, ai }
 export async function understandAndSearch(message, past = [], { place: pickedPlace = null, section = null } = {}) {
+  // The reply to "¿De qué pueblo eres?" is just a place ("Villotilla"): search the question it answers.
+  const lastBot = [...past].reverse().find(m => m.role === 'assistant');
+  const lastUser = [...past].reverse().find(m => m.role === 'user');
+  if (lastBot?.content.startsWith('¿De qué pueblo eres?') && lastUser) message = `${lastUser.content} (en ${message})`;
   let u = null;
   try {
     const convo = past.slice(-6).map(m => `${m.role === 'user' ? 'Usuario' : 'Asistente'}: ${m.content.slice(0, 400)}`).join('\n');
@@ -113,8 +119,17 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
   } catch (e) {
     console.warn('chatAI: understand failed:', e.message);
   }
-  const place = pickedPlace || (u && placeFromUnderstanding(u)) || placeFromText(message)
+  // A place named in the question ("¿y en Soria?") beats the one saved in the picker; the
+  // model's reading of the question is trusted before the plain-text scan, which can mistake
+  // a word for a town ("el campo").
+  const place = (u && placeFromUnderstanding(u, message)) || pickedPlace || placeFromText(message)
     || [...past].reverse().filter(m => m.role === 'user').map(m => placeFromText(m.content)).find(Boolean) || null;
+  // "ayudas para cambiar la luz de las calles de mi pueblo" with no place anywhere: ask where
+  // first instead of answering for all of Spain (which listed Bilbao, Getafe...).
+  const local = /\bmi (pueblo|municipio|ayuntamiento|localidad|barrio|aldea|pedan[ií]a|concello)\b|\bnuestro (pueblo|ayuntamiento|municipio)\b|\baqu[ií]\b/i.test(message);
+  if (!place && ((u && u.needs_place) || (!u && local))) {
+    return { place: null, askPlace: true, total: 0, grants: [], terms: [], ai: !!u };
+  }
   if (!u) return { ...searchGrants(message, { place, section }), ai: false };
 
   const groups = (u.topic_groups || []).filter(g => Array.isArray(g) && g.length);
@@ -132,7 +147,13 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
     const area = searchGrants(message, { place, section, groups: [], business: true }).grants.filter(g => !seen.has(g.id));
     candidates = [...candidates, ...area].slice(0, CHECK_MAX);
   }
-  if (!candidates.length) return { ...found, total: 0, grants: [], applicant: u.applicant || null, ai: true };
+  // Nothing open: what was paid for this here recently (same topic, same area), as history.
+  const history = () => {
+    if (!groups.length) return [];
+    const p = searchGrants(message, { place, section, groups, business, past: true });
+    return p.fallback ? [] : p.grants.slice(0, 6);
+  };
+  if (!candidates.length) return { ...found, total: 0, grants: [], past: history(), applicant: u.applicant || null, ai: true };
 
   // Check the candidates; keep only the real matches.
   try {
@@ -144,7 +165,7 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
       `Pregunta: ${message}${who}${u.activity ? `\nActividad de quien pregunta: ${u.activity}` : ''}\nConceptos buscados: ${concepts}${business ? '\nQuien pregunta tiene o quiere montar un negocio.' : ''}\n\nConvocatorias:\n${list}`, CHECK_SCHEMA, 400);
     const keep = [...new Set(relevant)].filter(n => n >= 1 && n <= candidates.length).sort((a, b) => a - b);
     const grants = keep.map(n => candidates[n - 1]);
-    return { ...found, grants, total: grants.length, fallback: null, checked: candidates.length, applicant: u.applicant || null, activity: u.activity || null, ai: true };
+    return { ...found, grants, total: grants.length, past: grants.length ? [] : history(), fallback: null, checked: candidates.length, applicant: u.applicant || null, activity: u.activity || null, ai: true };
   } catch (e) {
     console.warn('chatAI: check failed:', e.message);
     return { ...found, applicant: u.applicant || null, ai: true };

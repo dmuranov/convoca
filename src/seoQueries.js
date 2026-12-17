@@ -99,6 +99,36 @@ export const estatalesHub = () => simple(grantsNationwide());
 export const categoryHub = (categoryName) => simple(grantsByCategory(categoryName));
 export const beneficiarioHub = (enumVal) => simple(grantsByBeneficiario(enumVal));
 
+// The same call in other years: same body, same title once years and numbers are taken out
+// ("Ayudas por nacimiento 2025" / "... 2026"), closing at least EDITION_GAP_DAYS apart. Closer
+// than that it is a sibling, not an edition: a university's research contracts share one title
+// and close a week apart; the extracto/convocatoria twin closes the same day. Newest first.
+// Only published records with our plain title, so each one has (or had) a page.
+const EDITION_GAP_DAYS = 150;
+const editionKey = (t) => norm(t).replace(/\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim();
+// Some bodies give every call the same official title ("Convenios de colaboración entre la
+// Diputación y Ayuntamientos de la provincia..." covers both social-services centres and
+// elderly-care centres in Palencia): the plain titles, which say what the call is for, must
+// share at least half their meaningful words too.
+const STOP = new Set(['para', 'de', 'del', 'la', 'las', 'el', 'los', 'en', 'y', 'a', 'al', 'por', 'con', 'que', 'e', 'o', 'u']);
+const words = (s) => new Set(editionKey(s).split(' ').filter(w => w.length > 2 && !STOP.has(w)));
+const overlap = (a, b) => { const inter = [...a].filter(w => b.has(w)).length; return inter / (Math.max(a.size, b.size) || 1); };
+const closeDay = (r) => Date.parse(String(r.deadline_date || r.open_date || r.created_at || '').slice(0, 10));
+export function otherEditions(g) {
+  const key = editionKey(g.title);
+  if (!g.granting_body || key.split(' ').length < 3) return [];
+  const rows = db.prepare(`
+    SELECT bdns_ref, title, plain_title, granting_body, status, deadline_date, is_rolling, open_date,
+           created_at, plain_explainer
+    FROM grant_row WHERE granting_body = ? AND bdns_ref != ? AND published = 1 AND plain_title IS NOT NULL
+    ORDER BY COALESCE(open_date, deadline_date, created_at) DESC`).all(g.granting_body, g.bdns_ref);
+  const own = closeDay(g);
+  const ownWords = words(g.plain_title);
+  return dedupeGrants(rows.filter(r => editionKey(r.title) === key
+    && overlap(ownWords, words(r.plain_title)) >= 0.5
+    && Math.abs(closeDay(r) - own) / 86_400_000 >= EDITION_GAP_DAYS));
+}
+
 // Open grants to offer on a closed grant's page: the same town first, then the same province,
 // then the same subject, then the rest of the comunidad. Another town's own grants are left out (only
 // its residents can apply). Only pages with our explanation, so every link is an indexed page.

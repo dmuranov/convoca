@@ -11,7 +11,7 @@ import { anthropic, CHAT_MODEL } from '../llm.js';
 import { MUNICIPIOS, PEDANIAS, findMunicipio, fold } from '../municipios.js';
 import { NATIONWIDE, INE_PROVINCES, CCAA } from '../ingest/regions.js';
 import { notifyOperator } from '../notify.js';
-import { galContext, galLookup } from '../gal.js';
+import { galContext, galLookup, galIdsForBody, galIdsForPlace } from '../gal.js';
 import { isBusinessGrant, isLeaderGrant } from '../negocios.js';
 import { understandAndSearch } from '../chatAI.js';
 import { eligibilityForChat } from '../grantSeo.js';
@@ -69,7 +69,9 @@ publicRouter.get('/api/municipios', (req, res) => {
                  hint: `pedanía de ${p.parent.name}` }));
 
   // Municipalities before pedanías: an exact town name is the commoner intent.
-  res.json({ matches: [...provs, ...munis, ...peds].slice(0, 10) });
+  // `gals`: the town's LEADER group ids, so the list can hide other comarcas' LEADER calls.
+  res.json({ matches: [...provs, ...munis, ...peds].slice(0, 10)
+    .map(m => ({ ...m, gals: galIdsForPlace(m) })) });
 });
 
 // sha comes from deploy.ps1 writing DEPLOYED_SHA next to server.js - lets deploy.ps1
@@ -99,6 +101,7 @@ publicRouter.get('/api/grants', (req, res) => {
     WHERE g.published = 1 AND g.status = 'OPEN' AND ${grantStillOpenSql()}
     ORDER BY g.deadline_date IS NULL, g.deadline_date
     LIMIT 5000`).all();
+  for (const r of rows) r.gal = galIdsForBody(r.granting_body);   // which LEADER group published it, if one
   const last = db.prepare('SELECT MAX(created_at) m FROM grant_row').get().m;
   // Regions present in the current result set, so the UI only offers filters that match something.
   const regions = [...new Set(rows.map(r => r.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -200,6 +203,14 @@ function formatForChat(rows) {
     `  Más info: ${g.source_url || 'n/d'}`).join('\n\n');
 }
 
+// Closed calls on the same topic in the same area (src/chatAI.js history()), for when nothing is open.
+function pastBlock(past) {
+  if (!past?.length) return '';
+  return 'ANTECEDENTES - convocatorias YA CERRADAS (o concedidas directamente) en los últimos 18 meses sobre ese tema en su zona. NO están abiertas:\n'
+    + past.map(g => `- ${g.plain_title || g.title} | ${g.granting_body || 'n/d'} | fecha: ${g.deadline ? formatFechaEs(g.deadline) : 'n/d'}`
+      + ` | territorio: ${[g.region, g.province, g.municipality].filter(Boolean).join(' / ') || 'n/d'}`).join('\n');
+}
+
 // The client sends back whatever it stored; re-resolve it against our own dictionaries so
 // the SQL filter only ever sees values we recognise.
 const VALID_PROVINCES = new Set(Object.values(INE_PROVINCES));
@@ -224,7 +235,9 @@ Cómo funciona: antes de que respondas, el sistema ya ha buscado en todas las co
 
 Reglas estrictas:
 - Empieza diciendo cuántas has encontrado, con el número exacto del RESULTADO (por ejemplo: "He encontrado 3 ayudas abiertas para pymes en Segovia; te las he dejado en la lista de la página."). Si son más de las que ves, recomienda las mejores (máximo 3) y di que el resto está en la lista.
-- Si el RESULTADO es 0, dilo claramente ("No he encontrado ninguna convocatoria abierta para eso en...") y no menciones la lista de la página: cuando no hay resultados no se filtra. Si no sabemos el territorio, pregunta de qué pueblo o provincia es: puede escribirlo en la pregunta o arriba en "¿De dónde eres?". Si sí lo sabemos, sugiere volver a mirar más adelante o escribir a hola@plazoabierto.es.
+- Si el RESULTADO es 0, dilo claramente ("No he encontrado ninguna convocatoria abierta para eso en...") y no menciones la lista de la página: cuando no hay resultados no se filtra. Si no sabemos el territorio, pregunta de qué pueblo o provincia es: puede escribirlo en la pregunta o elegirlo en "¿De dónde eres?", encima de la lista. Si sí lo sabemos, sugiere volver a mirar más adelante o escribir a hola@plazoabierto.es.
+- Si la búsqueda no tiene tema ni sabemos quién pregunta y el RESULTADO pasa de 15, no recomiendes ninguna al azar: di cuántas hay en su zona y pídele que diga quién es o qué necesita para afinar (por ejemplo: el ayuntamiento o la junta vecinal, una asociación o club, un agricultor, un negocio, un particular), con un ejemplo de pregunta.
+- Si el RESULTADO es 0 y hay un bloque ANTECEDENTES, úsalo para que la respuesta sirva de algo: di quién ha pagado eso en su zona hace poco (el órgano, p. ej. la Diputación de Palencia, y de qué iba), dejando muy claro que está cerrado, y recomiéndale preguntar a ese órgano si va a repetir o si concede ayudas directas a ayuntamientos, y estar atento. Si varias son concesiones a ayuntamientos concretos, dilo así ("ha subvencionado el alumbrado de varios pueblos"). Nunca presentes un antecedente como abierto ni inventes fechas de reapertura.
 - Si el RESULTADO dice que ninguna es específica del tema, dilo así y presenta las de negocios de la zona como alternativa.
 - Si una convocatoria tiene "No cubre" y eso afecta a lo que quiere hacer quien pregunta, avísale con claridad.
 - Si las encontradas son ayudas generales para empresas y ninguna es específica de su actividad (por ejemplo, ninguna agraria para quien quiere cultivar), díselo claramente.
@@ -318,6 +331,12 @@ publicRouter.post('/api/chat', async (req, res) => {
   // the candidates after the search, keeping only real matches - src/chatAI.js.
   const found = await understandAndSearch(message, past, {
     place: resolvePlace(rawPlace), section: section === 'negocios' ? 'negocios' : null });
+  // Where? asked straight back - no search, no second AI call.
+  if (found.askPlace) {
+    return res.json({ askPlace: true, total: 0, matches: [], place: null, remaining: Math.max(0, DAILY_CAP - used),
+      reply: '¿De qué pueblo eres? Depende mucho del sitio: cada comunidad, diputación y ayuntamiento tiene sus ayudas. '
+        + 'Escríbeme el nombre del pueblo (vale también una pedanía, por ejemplo «Villotilla») y te busco lo que hay para eso.' });
+  }
   const place = found.place;
   const shown = found.grants.slice(0, CHAT_SHOW);
   const listing = formatForChat(shown);
@@ -336,7 +355,7 @@ publicRouter.post('/api/chat', async (req, res) => {
         // Only the instructions are byte-identical across visitors, so only they are worth
         // caching. The listing below varies per territory and would never hit.
         { type: 'text', text: CHAT_SYSTEM, cache_control: { type: 'ephemeral', ttl: '1h' } },
-        { type: 'text', text: [`${header}\n\n${listing || '(ninguna)'}`, galContext(place)].filter(Boolean).join('\n\n') },
+        { type: 'text', text: [`${header}\n\n${listing || '(ninguna)'}`, pastBlock(found.past), galContext(place)].filter(Boolean).join('\n\n') },
       ],
       messages: [...past, { role: 'user', content: message }],
     });
@@ -346,7 +365,7 @@ publicRouter.post('/api/chat', async (req, res) => {
     const reply = response.content.find(b => b.type === 'text')?.text
       || 'Perdona, no he podido responder. Inténtalo de nuevo.';
     res.json({ reply, remaining: Math.max(0, DAILY_CAP - used), total: found.total,
-      matches: found.grants.slice(0, 200).map(g => g.bdns_ref), place: place ? { label: place.label, ccaa: place.ccaa, province: place.province, name: place.name } : null });
+      matches: found.grants.slice(0, 200).map(g => g.bdns_ref), place: place ? { label: place.label, ccaa: place.ccaa, province: place.province, name: place.name, gals: galIdsForPlace(place) } : null });
   } catch (e) {
     console.error('chat error:', e.message);
     res.status(500).json({ error: 'El asistente no está disponible ahora mismo. Inténtalo más tarde.' });
