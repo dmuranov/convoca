@@ -52,13 +52,14 @@ test('on the site only while it can be applied for: gone the day after the deadl
   assert.ok(!isGrantLive({ status: 'CLOSED', deadline_date: null }, today), 'direct award');
 });
 
-test('index: open or closed within a year, with our explanation; never a raw BDNS record', () => {
+test('index: open today, with our explanation; closed calls keep their page but noindex', () => {
   const today = '2026-11-16';
   assert.ok(isGrantIndexable({ status: 'OPEN', plain_explainer: EX }, today));
   assert.ok(isGrantIndexable({ status: 'OPEN', deadline_date: '2026-11-20', plain_explainer: EX }, today));
-  assert.ok(isGrantIndexable({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: EX }, today), 'expired: keeps its page');
-  assert.ok(isGrantIndexable({ status: 'CLOSED', deadline_date: '2026-09-20', plain_explainer: EX }, today), 'closed: keeps its page');
-  assert.ok(isGrantIndexable({ status: 'CLOSED', deadline_date: '2025-10-20', plain_explainer: EX }, today), 'closed 392 days ago');
+  assert.ok(!isGrantIndexable({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: EX }, today), 'expired: page kept, noindex');
+  assert.ok(isGrantKept({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: EX }, today), 'expired: page kept');
+  assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: '2026-09-20', plain_explainer: EX }, today), 'closed: page kept, noindex');
+  assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: '2025-10-20', plain_explainer: EX }, today), 'closed 392 days ago');
   assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: '2025-09-01', plain_explainer: EX }, today), 'closed over 400 days ago');
   assert.ok(!isGrantIndexable({ status: 'CLOSED', deadline_date: null, plain_explainer: EX }, today), 'direct award: never had a window');
   assert.ok(!isGrantKept({ status: 'OPEN', deadline_date: '2026-11-10', plain_explainer: null }, today), 'closed without our explanation: 410');

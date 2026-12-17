@@ -41,8 +41,11 @@ export const KEEP_CLOSED_DAYS = Number(process.env.KEEP_CLOSED_DAYS || 400);
 const daysSince = (date, today) => (Date.parse(today) - Date.parse(String(date).slice(0, 10))) / 86_400_000;
 export const isGrantKept = (g, today = todayInSpain()) => isGrantLive(g, today)
   || (!!g.deadline_date && isEnriched(g) && daysSince(g.deadline_date, today) <= KEEP_CLOSED_DAYS);
-// Indexed and in the sitemap: has a page, and with our explanation.
-export const isGrantIndexable = (g, today) => isGrantKept(g, today) && isEnriched(g);
+// Indexed and in the sitemap: open today, with our explanation. Closed calls keep their page
+// (isGrantKept) for visitors, as noindex (2026-12-17): with closed calls and tender/organismo
+// pages the sitemap had 6,625 URLs and Google kept 189; we offer it only the pages someone
+// can act on today (open grants + hubs, about 1,200) so it judges the site on those.
+export const isGrantIndexable = (g, today) => isGrantLive(g, today) && isEnriched(g);
 
 // BDNS writes 0.01 where a call has no money (honorary prizes): never a real amount.
 export const realAmount = (n) => (Number(n) > 0.01 ? Number(n) : null);
