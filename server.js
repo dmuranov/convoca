@@ -15,7 +15,7 @@ import { sitemapRouter } from './src/routes/sitemap.js';
 import { organismosRouter } from './src/routes/organismos.js';
 import { pingIndexNow } from './src/indexnow.js';
 import { grantPath, BASE_URL } from './src/seoUtils.js';
-import { footerLinks, analyticsTag } from './src/siteChrome.js';
+import { footerLinks, footerDisclaimer, analyticsTag } from './src/siteChrome.js';
 import { readFileSync } from 'node:fs';
 import { login, logout, loginThrottled, redeemInvite, sessionUser,
          setSessionCookie, clearSessionCookie, seedOperator } from './src/auth.js';
@@ -145,6 +145,7 @@ const publicPage = (f) => (req, res) => {
   if (!pageCache.has(f) || process.env.NODE_ENV !== 'production') pageCache.set(f, readFileSync(web(f), 'utf8'));
   res.type('html').send(pageCache.get(f)
     .replace('<!--footer-links-->', () => footerLinks())
+    .replace('<!--disclaimer-->', () => footerDisclaimer())
     .replace('</body>', () => `${analyticsTag()}\n</body>`));
 };
 app.get('/', publicPage('index.html'));
