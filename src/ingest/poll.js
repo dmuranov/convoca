@@ -15,7 +15,7 @@ import 'dotenv/config';
 import { db, uuid } from '../db.js';
 import { bdnsGet, ddmmyyyy, alert } from './bdns.js';
 import { prepareEnrichment, enrichBatch, endDateFromDetail, saysClosed, LEADER_TEXT, isMislabelledLeaderCall, isDirectAward } from './enrich.js';
-import { triageDirectAwards } from './triage.js';
+import { triageDirectAwards, isNamedByTitle } from './triage.js';
 import { isGrantLive } from '../grantSeo.js';
 import { todayInSpain } from '../seoUtils.js';
 
@@ -242,6 +242,9 @@ export async function ingestRows(seen) {
 // Direct awards that triage reads as public calls go on to the normal summary, like any call.
 // items: [{ id, ref, detail }] (rows already marked skipped). Returns the prepared ones to enrich.
 export async function openDirectCalls(items) {
+  const markNamed = db.prepare('UPDATE grant_row SET direct_call = 0 WHERE id = ?');
+  for (const i of items) if (isNamedByTitle(i.detail)) markNamed.run(i.id);
+  items = items.filter(i => !isNamedByTitle(i.detail));
   if (!items.length) return [];
   let verdicts;
   try {

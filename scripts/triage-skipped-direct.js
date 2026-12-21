@@ -19,7 +19,7 @@ import { todayInSpain } from '../src/seoUtils.js';
 const DRY = process.argv.includes('--dry-run');
 const RECENT_DAYS = Number(process.env.TRIAGE_RECENT_DAYS || 60);
 const CHUNK = 1000;
-const NAMED = /\bCONVENIOS?\b|NOMINATIV|ADDENDA|ADENDA/i;   // no AI needed for these
+import { NAMED_TITLE as NAMED } from '../src/ingest/triage.js';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const today = todayInSpain();
 const recentFrom = new Date(Date.now() - RECENT_DAYS * 86400000).toISOString().slice(0, 10);

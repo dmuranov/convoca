@@ -8,6 +8,7 @@ import { triageDirectAwards } from '../src/ingest/triage.js';
 const N = Number(process.argv[2] || 60);
 const rows = db.prepare(`SELECT id, bdns_ref, title FROM grant_row
   WHERE skip_reason LIKE 'no competitiva (Concesión directa%' AND created_at >= date('now','-30 days')
+    AND title NOT LIKE '%NOMINATIV%' AND upper(title) NOT LIKE '%CONVENI%'
   ORDER BY random() LIMIT ?`).all(N);
 const items = [];
 for (const r of rows) {
