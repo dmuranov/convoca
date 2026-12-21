@@ -20,3 +20,12 @@ test('a LEADER group\'s call mislabelled as direct is still OPEN', () => {
   assert.equal(isDirectAward(leader), false);
   assert.equal(deadlineFor(leader, { today: '2026-12-21' }).status, 'OPEN');
 });
+
+test('a direct award that triage read as a public call follows its dates like any call', () => {
+  const birth = { tipoConvocatoria: 'Concesión directa - canónica', abierto: false,
+    fechaInicioSolicitud: '2027-01-01', fechaFinSolicitud: '2027-12-31',
+    descripcion: 'CONVOCATORIA ABIERTA DE AYUDAS ECONOMICAS POR NACIMIENTO O ADOPCIÓN DE HIJOS' };
+  assert.equal(deadlineFor(birth, { today: '2026-12-21' }).status, 'CLOSED');
+  assert.equal(deadlineFor(birth, { today: '2026-12-21', openCall: true }).status, 'OPEN');
+  assert.equal(deadlineFor(birth, { today: '2028-01-10', openCall: true }).status, 'CLOSED');
+});

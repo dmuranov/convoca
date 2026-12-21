@@ -14,7 +14,8 @@
 import 'dotenv/config';
 import { db, uuid } from '../db.js';
 import { bdnsGet, ddmmyyyy, alert } from './bdns.js';
-import { prepareEnrichment, enrichBatch, endDateFromDetail, saysClosed, LEADER_TEXT, isMislabelledLeaderCall } from './enrich.js';
+import { prepareEnrichment, enrichBatch, endDateFromDetail, saysClosed, LEADER_TEXT, isMislabelledLeaderCall, isDirectAward } from './enrich.js';
+import { triageDirectAwards } from './triage.js';
 import { isGrantLive } from '../grantSeo.js';
 import { todayInSpain } from '../seoUtils.js';
 
@@ -173,6 +174,7 @@ export async function ingestRows(seen) {
   // Postgres job queue (src/ingest/queue.js) are kept as the reverse fallback, same as
   // enrichBatch() was kept as this one - see convoca-claude-cli-prod-risk memory.
   const toEnrich = [];
+  const direct = [];
   let skipped = 0, prepFailed = 0;
   for (const g of fresh) {
     try {
@@ -181,6 +183,15 @@ export async function ingestRows(seen) {
       db.prepare('UPDATE grant_row SET beneficiarios_bdns = ? WHERE id = ?')
         .run(JSON.stringify((detail.tiposBeneficiarios || []).map(t => t.descripcion).filter(Boolean)), g.id);
       const pilot = isPilotScope(g.row);
+      // A still-open "Concesión directa": skipped for now (so a crash never strands it), and
+      // triage below decides whether it is a public call after all - see src/ingest/triage.js.
+      if (isDirectAward(detail) && !closedReason(detail)) {
+        skipped++;
+        db.prepare('UPDATE grant_row SET skip_reason = ? WHERE id = ?').run(`no competitiva (${detail.tipoConvocatoria})`, g.id);
+        direct.push({ id: g.id, ref: g.ref, detail });
+        await sleep(THROTTLE_MS);
+        continue;
+      }
       // Pilot rows skip the competitive-call screen, never the date.
       const reason = pilot ? closedReason(detail) : screen(detail);
       if (reason) {
@@ -209,6 +220,10 @@ export async function ingestRows(seen) {
     await sleep(THROTTLE_MS);
   }
 
+  const calls = await openDirectCalls(direct);
+  skipped -= calls.length;
+  toEnrich.push(...calls);
+
   const { enriched, failed: batchFailed } = await enrichBatch(toEnrich);
   const failed = prepFailed + batchFailed;
   console.log(`poll done: ${enriched} enriched (awaiting publish), ${skipped} skipped (not applicable), ${failed} failed`);
@@ -222,6 +237,37 @@ export async function ingestRows(seen) {
       + `for enrichment failed - check Anthropic API status/credentials before assuming a content problem`);
   }
   return enriched;
+}
+
+// Direct awards that triage reads as public calls go on to the normal summary, like any call.
+// items: [{ id, ref, detail }] (rows already marked skipped). Returns the prepared ones to enrich.
+export async function openDirectCalls(items) {
+  if (!items.length) return [];
+  let verdicts;
+  try {
+    verdicts = await triageDirectAwards(items.map(i => ({ grantId: i.id, bdnsRef: i.ref, detail: i.detail })));
+  } catch (e) {
+    alert('triage', `${items.length} direct award(s) left unchecked: ${e.message}`);
+    return [];
+  }
+  const out = [];
+  for (const i of items) {
+    if (verdicts.get(i.id) !== true) continue;
+    try {
+      db.prepare('UPDATE grant_row SET skip_reason = NULL WHERE id = ?').run(i.id);
+      const prepared = await prepareEnrichment(i.id, i.ref, { detail: i.detail });
+      const now = db.prepare('SELECT status, deadline_date, is_rolling FROM grant_row WHERE id = ?').get(i.id);
+      if (isGrantLive(now)) out.push(prepared);
+      else db.prepare('UPDATE grant_row SET skip_reason = ? WHERE id = ?')
+        .run(`plazo cerrado (${now.deadline_date || 'según BDNS'}, fecha calculada)`, i.id);
+    } catch (e) {
+      db.prepare('UPDATE grant_row SET skip_reason = ? WHERE id = ?').run(`no competitiva (${i.detail.tipoConvocatoria})`, i.id);
+      alert('enrich', `convocatoria ${i.ref}: ${e.message}`);
+    }
+    await sleep(THROTTLE_MS);
+  }
+  console.log(`triage: ${out.length} of ${items.length} direct award(s) are open public calls, sent to enrichment`);
+  return out;
 }
 
 export async function pollOnce() {
