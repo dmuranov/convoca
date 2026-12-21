@@ -24,7 +24,11 @@ for (const [name, decl] of [['plain_title', 'TEXT'], ['sede_url', 'TEXT'], ['pla
                             ['beneficiarios_bdns', 'TEXT'],
                             // when it first became public: email alerts match on this, so
                             // "new" means "new on the site", not "new in our ingest"
-                            ['published_at', 'TEXT']]) {
+                            ['published_at', 'TEXT'],
+                            // BDNS "Concesión directa" read by src/ingest/triage.js: 1 = a public
+                            // call anyone eligible can apply to, 0 = money for a named recipient,
+                            // NULL = not checked. 1 keeps the row out of the direct-award rule.
+                            ['direct_call', 'INTEGER']]) {
   if (!cols.has(name)) db.exec(`ALTER TABLE grant_row ADD COLUMN ${name} ${decl}`);
 }
 const licCols = new Set(db.prepare('PRAGMA table_info(licitacion_row)').all().map(c => c.name));

@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const NAMED_PARTNER = /\bCONVENIOS?\b|ACUERDO MARCO|NOMINATIV/i;
 
 const rows = db.prepare(`SELECT id, bdns_ref, status, published, plain_title, title
-  FROM grant_row WHERE status IN ('OPEN','ANNOUNCED') AND skip_reason IS NULL ORDER BY created_at`).all();
+  FROM grant_row WHERE status IN ('OPEN','ANNOUNCED') AND skip_reason IS NULL AND direct_call IS NOT 1 ORDER BY created_at`).all();
 console.log(`${rows.length} open/announced grants to check against BDNS`);
 
 const close = db.prepare(`UPDATE grant_row SET status = 'CLOSED', closed_at = COALESCE(closed_at, ?) WHERE id = ?`);

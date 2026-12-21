@@ -151,7 +151,9 @@ function plazoFromBases(basesText) {
 export const ESTIMATE_GRACE_DAYS = 7;
 const addDays = (isoDate, n) => new Date(Date.parse(isoDate + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
-export function deadlineFor(detail, { openDate = null, basesText = null, today = new Date().toISOString().slice(0, 10) } = {}) {
+// `openCall`: triage (src/ingest/triage.js) read this "Concesión directa" as a real public call
+// (school-book help, birth grants, consumer vouchers...), so the direct-award rule does not apply.
+export function deadlineFor(detail, { openDate = null, basesText = null, today = new Date().toISOString().slice(0, 10), openCall = false } = {}) {
   let deadline = null, source = null, confirmed = 0;
   const base = (detail.fechaInicioSolicitud || detail.fechaRecepcion || openDate || '').slice(0, 10);
   const literalEnd = endDateFromDetail(detail);
@@ -174,7 +176,7 @@ export function deadlineFor(detail, { openDate = null, basesText = null, today =
   // An estimated date counts from BDNS registration, but the period really starts when the
   // bulletin publishes the extract, often days later - so it only closes a call after a grace.
   const closesOn = deadline && source === 'computed' && !confirmed ? addDays(deadline, ESTIMATE_GRACE_DAYS) : deadline;
-  const status = isDirectAward(detail) ? 'CLOSED'
+  const status = isDirectAward(detail) && !openCall ? 'CLOSED'
     : deadline ? (closesOn >= today ? 'OPEN' : 'CLOSED')
     : saysClosed(detail) ? 'CLOSED' : detail.abierto ? 'OPEN' : 'ANNOUNCED';
   return { deadline, source, confirmed, status };
@@ -284,7 +286,8 @@ export async function prepareEnrichment(grantId, bdnsRef, { detail: pre } = {}) 
 
   // -- deadline + status (deterministic only; see deadlineFor) --
   const today = new Date().toISOString().slice(0, 10);
-  const { deadline, source, confirmed, status } = deadlineFor(detail, { openDate: grant.open_date, basesText, today });
+  const { deadline, source, confirmed, status } = deadlineFor(detail,
+    { openDate: grant.open_date, basesText, today, openCall: grant.direct_call === 1 });
   // A grant can arrive already past its deadline (late discovery) - stamp closed_at now
   // so the archive sweep in server.js still picks it up 24h later instead of never.
   const closedAt = status === 'CLOSED' ? new Date().toISOString() : null;
@@ -372,8 +375,8 @@ export async function enrichGrant(grantId, bdnsRef, opts = {}) {
 // already produced by prepareEnrichment (deterministic fields already durable). One Batch
 // API call for the whole night's arrivals — half price, and nothing here is waiting on the
 // response — then poll for completion and write back each result as it lands.
-const BATCH_POLL_MS = Number(process.env.INGEST_BATCH_POLL_MS || 60_000);
-const BATCH_TIMEOUT_MS = Number(process.env.INGEST_BATCH_TIMEOUT_MS || 2 * 60 * 60_000);
+export const BATCH_POLL_MS = Number(process.env.INGEST_BATCH_POLL_MS || 60_000);
+export const BATCH_TIMEOUT_MS = Number(process.env.INGEST_BATCH_TIMEOUT_MS || 2 * 60 * 60_000);
 
 // pdf-parse occasionally leaves a NUL byte in extracted bases text from a malformed PDF -
 // same root cause that rolled back an entire Postgres job-insert transaction on
