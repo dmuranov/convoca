@@ -322,6 +322,16 @@ publicRouter.post('/api/chat', async (req, res) => {
   const past = Array.isArray(history) ? history.slice(-MAX_HISTORY)
     .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .map(m => ({ role: m.role, content: m.content.slice(0, MAX_INPUT) })) : [];
+  // Every exchange is kept (no IP) so we can tell whether answers help - see /privacidad.
+  const t0 = Date.now();
+  const turn = past.filter(m => m.role === 'user').length + 1;
+  const logChat = (outcome, { place = null, total = null, shown = null, reply = null } = {}) => {
+    try {
+      db.prepare(`INSERT INTO chat_log (question, turn, place, total, shown, reply, outcome, ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(message, turn, place, total,
+        shown ? JSON.stringify(shown) : null, reply, outcome, Date.now() - t0);
+    } catch (e) { console.error('chat log failed:', e.message); }
+  };
 
   // Where: the place picker, else the question itself ("empresas en Huelva"), else an earlier
   // message in this conversation. What: every open grant there that fits the question
@@ -333,9 +343,10 @@ publicRouter.post('/api/chat', async (req, res) => {
     place: resolvePlace(rawPlace), section: section === 'negocios' ? 'negocios' : null });
   // Where? asked straight back - no search, no second AI call.
   if (found.askPlace) {
-    return res.json({ askPlace: true, total: 0, matches: [], place: null, remaining: Math.max(0, DAILY_CAP - used),
-      reply: '¿De qué pueblo eres? Depende mucho del sitio: cada comunidad, diputación y ayuntamiento tiene sus ayudas. '
-        + 'Escríbeme el nombre del pueblo (vale también una pedanía, por ejemplo «Villotilla») y te busco lo que hay para eso.' });
+    const reply = '¿De qué pueblo eres? Depende mucho del sitio: cada comunidad, diputación y ayuntamiento tiene sus ayudas. '
+      + 'Escríbeme el nombre del pueblo (vale también una pedanía, por ejemplo «Villotilla») y te busco lo que hay para eso.';
+    logChat('ask_place', { reply });
+    return res.json({ askPlace: true, total: 0, matches: [], place: null, remaining: Math.max(0, DAILY_CAP - used), reply });
   }
   const place = found.place;
   const shown = found.grants.slice(0, CHAT_SHOW);
@@ -359,15 +370,19 @@ publicRouter.post('/api/chat', async (req, res) => {
       ],
       messages: [...past, { role: 'user', content: message }],
     });
+    const logged = { place: place?.label || null, total: found.total, shown: shown.map(g => g.bdns_ref) };
     if (response.stop_reason === 'refusal') {
+      logChat('refusal', logged);
       return res.json({ reply: 'No puedo ayudarte con eso. ¿Tienes alguna duda sobre subvenciones para tu pueblo o tu asociación?' });
     }
     const reply = response.content.find(b => b.type === 'text')?.text
       || 'Perdona, no he podido responder. Inténtalo de nuevo.';
+    logChat('answered', { ...logged, reply });
     res.json({ reply, remaining: Math.max(0, DAILY_CAP - used), total: found.total,
       matches: found.grants.slice(0, 200).map(g => g.bdns_ref), place: place ? { label: place.label, ccaa: place.ccaa, province: place.province, name: place.name, gals: galIdsForPlace(place) } : null });
   } catch (e) {
     console.error('chat error:', e.message);
+    logChat('error', { place: place?.label || null, total: found.total });
     res.status(500).json({ error: 'El asistente no está disponible ahora mismo. Inténtalo más tarde.' });
   }
 });

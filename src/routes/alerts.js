@@ -22,6 +22,8 @@ export const CONSENT_VERSION = 'v1-2026-10';
 export const CONSENT_TEXT = 'Te enviaremos solo estos avisos. Puedes darte de baja con un clic en cualquier correo.';
 const SIGNUPS_PER_IP_PER_HOUR = Number(process.env.ALERT_SIGNUPS_PER_HOUR || 5);
 const RESEND_CONFIRM_AFTER_MIN = 10;
+// Assistant conversations (chat_log): stated on /privacidad, pruned nightly by pruneAlertData().
+const CHAT_LOG_RETENTION_DAYS = Math.max(1, Number(process.env.CHAT_LOG_RETENTION_DAYS) || 90);
 
 export const alertsEnabled = () => process.env.ALERTS_ENABLED === '1'
   && !!process.env.PRIVACY_CONTROLLER_NAME && !!process.env.PRIVACY_CONTACT_EMAIL;
@@ -184,7 +186,7 @@ alertsRouter.get('/privacidad', (req, res) => {
   <h3>Formulario de contacto</h3>
   <p>Si nos escribes, guardamos tu nombre, tu contacto y tu mensaje para responderte, durante un máximo de ${Number(process.env.CONTACT_RETENTION_DAYS || 365)} días.</p>
   <h3>Asistente</h3>
-  <p>Las preguntas al asistente se envían a Anthropic para generar la respuesta. No guardamos el texto de las preguntas.</p>
+  <p>Las preguntas al asistente se envían a Anthropic para generar la respuesta. Guardamos la pregunta, la respuesta y las convocatorias que te mostramos durante ${CHAT_LOG_RETENTION_DAYS} días, sin tu dirección IP ni nada que nos diga quién eres, para revisar si las respuestas son útiles y mejorarlas (interés legítimo en mejorar el servicio). Pasado ese plazo se borran. No escribas en el asistente datos personales como tu nombre, tu teléfono o tu DNI.</p>
   <h3>Dirección IP y cookies</h3>
   <p>Usamos tu dirección IP solo para frenar abusos (límites de envíos por hora o por día) y la borramos a los dos días. Si usas el formulario de contacto, se guarda con tu mensaje y se borra con él. No usamos cookies de publicidad ni de analítica. Solo hay una cookie técnica si entras con usuario y contraseña.</p>
   ${analyticsEnabled() ? `<h3>Estadísticas de visitas</h3>
@@ -207,5 +209,7 @@ export function pruneAlertData() {
   const ips = db.prepare('DELETE FROM alert_signup_attempt WHERE hour < ?').run(cutoff.slice(0, 13)).changes
     + db.prepare('DELETE FROM chat_usage WHERE day < ?').run(cutoff.slice(0, 10)).changes
     + db.prepare('DELETE FROM login_attempt WHERE hour < ?').run(cutoff.slice(0, 13)).changes;
-  if (anon || ips) console.log(`alerts: anonymised ${anon} subscription(s), dropped ${ips} rate-limit row(s)`);
+  const chats = db.prepare(`DELETE FROM chat_log WHERE created_at < datetime('now', ?)`)
+    .run(`-${CHAT_LOG_RETENTION_DAYS} days`).changes;
+  if (anon || ips || chats) console.log(`alerts: anonymised ${anon} subscription(s), dropped ${ips} rate-limit row(s), ${chats} old chat log(s)`);
 }

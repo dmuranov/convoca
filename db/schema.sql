@@ -193,6 +193,22 @@ CREATE TABLE IF NOT EXISTS chat_usage (
   PRIMARY KEY (ip, day)
 );
 
+-- Public chat conversations, kept to check whether answers help (no IP, nothing that links a
+-- row to a visitor). Pruned after CHAT_LOG_RETENTION_DAYS (default 90) - see /privacidad.
+CREATE TABLE IF NOT EXISTS chat_log (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  question    TEXT NOT NULL,
+  turn        INTEGER NOT NULL DEFAULT 1,   -- 1 = first question, 2+ = follow-up in the same chat
+  place       TEXT,                         -- place the search used, e.g. 'Villotilla'
+  total       INTEGER,                      -- open grants found
+  shown       TEXT,                         -- JSON: bdns_refs given to the model for the reply
+  reply       TEXT,
+  outcome     TEXT NOT NULL,                -- answered | ask_place | refusal | error
+  ms          INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_chat_log_created ON chat_log(created_at);
+
 -- Login throttling (per IP per UTC hour)
 CREATE TABLE IF NOT EXISTS login_attempt (
   ip     TEXT NOT NULL,
