@@ -1,8 +1,8 @@
-# Deploy Convoca to the shared Azure VM (co-hosted with testpilot:3001 and mocount:3002).
+# Deploy Convoca to apps-1 (5.222.17.36, co-hosted with testpilot:3001). Moved off the Azure VM 2026-12-21.
 # NEVER run box-wide pm2 commands (pm2 kill / delete all) — mocount lives on this box too.
 $ErrorActionPreference = "Stop"
 $KEY = "C:\Users\danij\.ssh\testpilot_vm"
-$VM = "azureuser@51.145.161.85"
+$VM = "azureuser@5.222.17.36"
 $DEST = "/home/azureuser/convoca"
 
 $SHA = (git rev-parse HEAD).Trim()
