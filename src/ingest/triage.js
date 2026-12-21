@@ -29,7 +29,12 @@ const SCHEMA = {
 const SYSTEM = `Lees el registro de una subvención de la Base de Datos Nacional de Subvenciones (BDNS) que figura como "Concesión directa" y decides una sola cosa: ¿es una convocatoria a la que puede presentarse cualquiera que cumpla los requisitos, o es dinero para un beneficiario concreto ya decidido?
 Es convocatoria pública: "Ayudas por nacimiento o adopción en el municipio de X", "Ayudas para la compra de libros de texto", "Bonos consumo 2026", "Ayudas de emergencia social", "Subvenciones para el autoempleo en Tierra de Campos", "Plan provincial de obras y servicios" (para los ayuntamientos de la provincia), premios y concursos abiertos. Un documento de solicitud ("Anexo I. Solicitud") es un indicio fuerte.
 No lo es: "Subvención a la Asociación X", "Convenio con la Universidad de Y", "Subvención nominativa a la entidad Z", "Aportación al Ayuntamiento de W", "Subvención a Josep N. para el campeonato...", acuerdos marco con entidades ya elegidas, ayudas a una sola persona o entidad con nombre.
+Solo es convocatoria pública si el título o las bases dicen para quién es y que pueden pedirla todos los que cumplan los requisitos (vecinos, familias, deportistas del municipio, agricultores, ayuntamientos de la provincia...). Si el título es un código o un número de expediente ("ASI AP DIN LA GOMERA 20/2026"), una frase genérica ("Subvención de interés público, social y humanitario") o no deja ver a quién va, false: un documento llamado "Texto de la convocatoria" no basta.
 En caso de duda, false.`;
+
+// Titles that already say it: no AI needed (about 40% of direct awards, 2026-12-21 sample).
+export const NAMED_TITLE = /NOMINATIV|\bCONVENIS?\b|\bCONVENIOS?\b|\bCONVENI\b|ADDENDA|ADENDA|\bSUBV\.? NOM\b/i;
+export const isNamedByTitle = (detail) => NAMED_TITLE.test(detail?.descripcion || '');
 
 const fieldList = (xs) => (xs || []).map(x => x?.descripcion).filter(Boolean).join('; ');
 export function triageContent(detail) {
