@@ -18,8 +18,9 @@ const CHECK_MAX = 40;   // candidates the check reads
 
 const UNDERSTAND_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity', 'needs_place'],
+  required: ['municipality', 'province', 'region', 'topic_groups', 'applicant', 'business', 'activity', 'needs_place', 'needs_town'],
   properties: {
+    needs_town: { type: 'boolean', description: 'true si lo que hay depende del municipio concreto: algo del ayuntamiento o de sus calles y edificios, una asociación, club, AMPA o peña de un pueblo, montar o ampliar un negocio en un pueblo, vivienda, ayudas a vecinos o familias del municipio. false si es igual en toda la provincia o comunidad: becas, premios y concursos, investigación, ayudas autonómicas o estatales a empresas o personas.' },
     needs_place: { type: 'boolean', description: 'true si la respuesta depende del lugar y en toda la conversación no se ha dicho cuál: habla de "mi pueblo", "nuestro ayuntamiento", "aquí", las calles, el centro cultural o la asociación de su pueblo, una obra municipal... false si nombra el lugar o si la ayuda no depende del sitio (becas de doctorado, ayudas estatales para todos).' },
     activity: { type: 'string', description: 'Qué quiere hacer exactamente quien pregunta, y de qué tipo es: p. ej. "cultivar y vender microgreens: producción agrícola primaria", "abrir un bar: hostelería", "comprar un ordenador para estudiar". Vacío si no se sabe.' },
     municipality: { type: 'string', description: 'Municipio o pueblo que el usuario nombra como su lugar, tal como se escribe en español. Vacío si no nombra ninguno: "mi pueblo", "las calles", "el campo", "la plaza" o "el tejado" NO son lugares aunque exista un municipio con ese nombre.' },
@@ -66,10 +67,20 @@ async function askJson(system, content, schema, maxTokens = 800) {
   return JSON.parse(r.content.find(b => b.type === 'text')?.text || '{}');
 }
 
+const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const CITY_MEANT = /\b(capital|ciudad|la urbe)\b/;
+// Starts every "where are you from?" reply; understandAndSearch reads the next message as its answer.
+export const ASK_PLACE_PREFIX = '¿De qué pueblo eres?';
+
 // The understood place, resolved against our own dictionaries (never trusted as free text).
 function placeFromUnderstanding(u, message) {
   if (u.municipality && ambiguousPlaceWord(u.municipality, message)) return null;   // "luz en calles"
   if (u.municipality) {
+    // "Soy de Palencia", "en Teruel": a capital that shares its province's name is read as the
+    // province unless the city is meant ("Palencia capital", "la ciudad de Teruel"); otherwise a
+    // village of the province was told about the capital's council and the capital's LEADER group.
+    const asProvince = placeFromText(u.municipality);
+    if (asProvince?.fromProvince && !CITY_MEANT.test(fold(message))) return asProvince;
     const p = placeFromText(`en ${u.municipality}${u.province ? ` ${u.province}` : ''}`);
     if (p?.name) return p;
   }
@@ -111,7 +122,8 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
   // The reply to "¿De qué pueblo eres?" is just a place ("Villotilla"): search the question it answers.
   const lastBot = [...past].reverse().find(m => m.role === 'assistant');
   const lastUser = [...past].reverse().find(m => m.role === 'user');
-  if (lastBot?.content.startsWith('¿De qué pueblo eres?') && lastUser) message = `${lastUser.content} (en ${message})`;
+  const answeringPlace = !!(lastBot?.content.startsWith(ASK_PLACE_PREFIX) && lastUser);
+  if (answeringPlace) message = `${lastUser.content} (en ${message})`;
   let u = null;
   try {
     const convo = past.slice(-6).map(m => `${m.role === 'user' ? 'Usuario' : 'Asistente'}: ${m.content.slice(0, 400)}`).join('\n');
@@ -122,8 +134,16 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
   // A place named in the question ("¿y en Soria?") beats the one saved in the picker; the
   // model's reading of the question is trusted before the plain-text scan, which can mistake
   // a word for a town ("el campo").
-  const place = (u && placeFromUnderstanding(u, message)) || pickedPlace || placeFromText(message)
+  let place = (u && placeFromUnderstanding(u, message)) || pickedPlace || placeFromText(message)
     || [...past].reverse().filter(m => m.role === 'user').map(m => placeFromText(m.content)).find(Boolean) || null;
+  // Only a province, and the answer depends on the town (a council, a village association, a
+  // business in a village...): ask which town instead of answering for the capital. Asked once:
+  // if the answer to "¿de qué pueblo?" is the province's name again, it is the capital city.
+  if (place?.fromProvince && answeringPlace) {
+    if (place.name) place = { ...place, fromProvince: false, label: place.name };
+  } else if (place?.fromProvince && u?.needs_town) {
+    return { place: null, askPlace: true, askProvince: place.label, total: 0, grants: [], terms: [], ai: true };
+  }
   // "ayudas para cambiar la luz de las calles de mi pueblo" with no place anywhere: ask where
   // first instead of answering for all of Spain (which listed Bilbao, Getafe...).
   const local = /\bmi (pueblo|municipio|ayuntamiento|localidad|barrio|aldea|pedan[ií]a|concello)\b|\bnuestro (pueblo|ayuntamiento|municipio)\b|\baqu[ií]\b/i.test(message);

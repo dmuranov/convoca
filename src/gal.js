@@ -54,7 +54,9 @@ const OLD_LIST_NOTE = 'Ojo: este dato viene del listado nacional de Grupos de Ac
 export function galLookup(place, data = GAL) {
   if (!data) return { kind: 'no_data' };
   if (!place?.ccaa || !data.ccaa.includes(place.ccaa)) return { kind: 'no_data' };
-  const ine = place.name && INE_BY_NAME_PROVINCE.get(`${fold(place.name)}|${fold(place.province)}`);
+  // A province named on its own ("un pueblo de Teruel") carries its capital's name for the
+  // capital's own grants, but the visitor's town is unknown: never take the capital's group.
+  const ine = !place.fromProvince && place.name && INE_BY_NAME_PROVINCE.get(`${fold(place.name)}|${fold(place.province)}`);
   if (!ine) return { kind: 'need_town' };
   const ids = data.municipios[ine];
   if (ids === undefined && PROVINCIAL_CAPITALS.has(ine)) return { kind: 'capital' };
@@ -100,7 +102,7 @@ export function galIdsForBody(body) {
 }
 // The visitor's group ids, only when an official or national list names them for their town.
 export function galIdsForPlace(place) {
-  if (!GAL || !place?.name) return null;
+  if (!GAL || !place?.name || place.fromProvince) return null;
   const r = galLookup(place);
   return r.kind === 'found' ? r.gals.map(g => g.id).filter(Boolean) : r.kind === 'no_gal' ? [] : null;
 }
