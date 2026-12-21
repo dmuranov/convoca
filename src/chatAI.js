@@ -138,8 +138,9 @@ export async function understandAndSearch(message, past = [], { place: pickedPla
     || [...past].reverse().filter(m => m.role === 'user').map(m => placeFromText(m.content)).find(Boolean) || null;
   // Only a province, and the answer depends on the town (a council, a village association, a
   // business in a village...): ask which town instead of answering for the capital. Asked once:
-  // if the answer to "¿de qué pueblo?" is the province's name again, it is the capital city.
-  if (place?.fromProvince && answeringPlace) {
+  // if the answer to "¿de qué pueblo?" is the province's name again, it is the capital city -
+  // as it is when the question says so ("Palencia capital", "la ciudad de Teruel").
+  if (place?.fromProvince && (answeringPlace || CITY_MEANT.test(fold(message)))) {
     if (place.name) place = { ...place, fromProvince: false, label: place.name };
   } else if (place?.fromProvince && u?.needs_town) {
     return { place: null, askPlace: true, askProvince: place.label, total: 0, grants: [], terms: [], ai: true };
