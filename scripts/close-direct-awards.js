@@ -1,4 +1,5 @@
-// One-off repair: close every open/announced grant that BDNS lists as a direct award.
+// One-off repair: close every open/announced grant that BDNS lists as a direct award to a named
+// partner (a "convenio" or "acuerdo marco").
 //
 // Direct awards ("Concesión directa", e.g. the Diputación de Palencia's convenios with one named
 // university, association or town) have nobody to apply: the ingest closes them since 80757e0
@@ -18,6 +19,7 @@ import { grantPath, BASE_URL } from '../src/seoUtils.js';
 
 const DRY = process.argv.includes('--dry-run');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const NAMED_PARTNER = /\bCONVENIOS?\b|ACUERDO MARCO|NOMINATIV/i;
 
 const rows = db.prepare(`SELECT id, bdns_ref, status, published, plain_title, title
   FROM grant_row WHERE status IN ('OPEN','ANNOUNCED') AND skip_reason IS NULL ORDER BY created_at`).all();
@@ -29,7 +31,10 @@ const ping = [];
 for (const [i, r] of rows.entries()) {
   try {
     const detail = await bdnsGet('/convocatorias', { numConv: r.bdns_ref });
-    if (isDirectAward(detail)) {
+    // Only agreements with a named partner. BDNS also files real calls as "Concesión directa -
+    // canónica/instrumental" (ICE R&D "convocatoria", self-employment aid in Tierra de Campos by
+    // order of arrival, wine-sector investment): those stay open.
+    if (isDirectAward(detail) && NAMED_PARTNER.test(detail.descripcion || '')) {
       closed++;
       console.log(`  ${r.bdns_ref} ${r.status}->CLOSED${r.published ? ' (published)' : ''} ${detail.tipoConvocatoria} | ${(r.plain_title || r.title).slice(0, 90)}`);
       if (!DRY) close.run(new Date().toISOString(), r.id);
