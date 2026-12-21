@@ -79,3 +79,10 @@ test('official 2023-2027 entries carry no old-list warning', () => {
   assert.match(ctx, /ADRI PÁRAMOS Y VALLES/);
   assert.doesNotMatch(ctx, /2014-2020/);
 });
+
+test('a province named alone carries its capital, but the capital\'s GAL is never taken as the visitor\'s', () => {
+  // "un pueblo de Palencia": placeFromText gives the province with the capital's name, fromProvince.
+  const ctx = galContext({ ccaa: 'Castilla y León', province: 'Palencia', name: 'Villaturde', fromProvince: true }, data);
+  assert.match(ctx, /Pregúntale de qué pueblo/);
+  assert.doesNotMatch(ctx, /ADRI/);
+});

@@ -13,7 +13,7 @@ import { NATIONWIDE, INE_PROVINCES, CCAA } from '../ingest/regions.js';
 import { notifyOperator } from '../notify.js';
 import { galContext, galLookup, galIdsForBody, galIdsForPlace } from '../gal.js';
 import { isBusinessGrant, isLeaderGrant } from '../negocios.js';
-import { understandAndSearch } from '../chatAI.js';
+import { understandAndSearch, ASK_PLACE_PREFIX } from '../chatAI.js';
 import { eligibilityForChat } from '../grantSeo.js';
 import { grantStillOpenSql, tenderStillOpenSql } from '../seoUtils.js';
 
@@ -343,15 +343,20 @@ publicRouter.post('/api/chat', async (req, res) => {
     place: resolvePlace(rawPlace), section: section === 'negocios' ? 'negocios' : null });
   // Where? asked straight back - no search, no second AI call.
   if (found.askPlace) {
-    const reply = '¿De qué pueblo eres? Depende mucho del sitio: cada comunidad, diputación y ayuntamiento tiene sus ayudas. '
-      + 'Escríbeme el nombre del pueblo (vale también una pedanía, por ejemplo «Villotilla») y te busco lo que hay para eso.';
+    const reply = found.askProvince
+      ? `${ASK_PLACE_PREFIX} En la provincia de ${found.askProvince} cada ayuntamiento y cada comarca tienen sus propias ayudas, así que el pueblo cambia mucho la respuesta. `
+        + `Escríbeme el nombre del pueblo (vale también una pedanía), o «${found.askProvince} capital» si eres de la ciudad.`
+      : `${ASK_PLACE_PREFIX} Depende mucho del sitio: cada comunidad, diputación y ayuntamiento tiene sus ayudas. `
+        + 'Escríbeme el nombre del pueblo (vale también una pedanía, por ejemplo «Villotilla») y te busco lo que hay para eso.';
     logChat('ask_place', { reply });
     return res.json({ askPlace: true, total: 0, matches: [], place: null, remaining: Math.max(0, DAILY_CAP - used), reply });
   }
   const place = found.place;
   const shown = found.grants.slice(0, CHAT_SHOW);
   const listing = formatForChat(shown);
-  const where = place ? `${place.label} (${[place.name, place.province, place.ccaa].filter(Boolean).join(', ')})` : 'SIN UBICACIÓN: se ha buscado en toda España, incluidas las ayudas autonómicas y locales de cualquier sitio; mira el Territorio de cada una y no digas que es estatal si no lo es';
+  const where = place?.fromProvince
+    ? `toda la provincia de ${place.province.split('/')[0]} (${place.ccaa}); NO sabemos de qué pueblo es, no des por hecho que es de la capital`
+    : place ? `${place.label} (${[place.name, place.province, place.ccaa].filter(Boolean).join(', ')})` : 'SIN UBICACIÓN: se ha buscado en toda España, incluidas las ayudas autonómicas y locales de cualquier sitio; mira el Territorio de cada una y no digas que es estatal si no lo es';
   const header = [
     `BÚSQUEDA HECHA: territorio ${where}${found.terms.length ? `; tema: ${found.terms.join(', ')}` : ''}${found.applicant ? `; quien pregunta: ${found.applicant}` : ''}${found.activity ? `; lo que quiere hacer: ${found.activity}` : ''}${found.business ? '; solo ayudas para empresas, autónomos y negocios' : ''}${found.checked ? `; se han revisado una a una las ${found.checked} candidatas más cercanas y solo cuentan las que encajan de verdad` : ''}.`,
     `RESULTADO: ${found.total} convocatoria${found.total === 1 ? '' : 's'} abierta${found.total === 1 ? '' : 's'}${found.fallback ? ' (ninguna es específica de ese tema: son todas las de negocios de la zona)' : ''}.`,
